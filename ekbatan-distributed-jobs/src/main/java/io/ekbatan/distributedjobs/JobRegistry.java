@@ -37,6 +37,11 @@ import org.slf4j.LoggerFactory;
  *
  * <p>The {@code ConnectionProvider} should typically wrap a <em>dedicated</em> pool, separate
  * from your primary application pool, since db-scheduler polls continuously.
+ *
+ * <p>On MySQL and MariaDB the {@code scheduled_tasks} time columns must be {@code DATETIME(6)},
+ * as in db-scheduler's current schema: the times are written in UTC whatever the JVM's zone. A
+ * {@code TIMESTAMP} column ends in 2038 (2106 on MariaDB 11.5 and later) and refuses the year
+ * 2500 that db-scheduler writes as "never" when a cron pattern has no next time.
  */
 public final class JobRegistry {
 
@@ -134,7 +139,8 @@ public final class JobRegistry {
     }
 
     /**
-     * The db-scheduler SQL flavour for a JDBC URL, resolved without opening a connection.
+     * The db-scheduler SQL flavour for a JDBC URL, resolved without opening a connection, and on
+     * MySQL and MariaDB the UTC binding of its times.
      *
      * <p>Left to itself, db-scheduler decides this once inside {@code Scheduler.create(...)} by
      * reading {@code DatabaseMetaData} from a connection, and on failure logs and keeps
@@ -157,13 +163,17 @@ public final class JobRegistry {
         }
         return switch (JDBCUtils.dialect(jdbcUrl).family()) {
             case POSTGRES -> new PostgreSqlJdbcCustomization(false, false);
-            case MARIADB -> new MariaDBJdbcCustomization(false);
+            // MySQL and MariaDB have no column type that keeps a zone, so the times are bound in
+            // UTC (db-scheduler's alwaysPersistTimestampInUTC) and the DATETIME(6) columns hold
+            // UTC whatever the JVM's zone. Bound the other way, a JVM outside UTC writes its own
+            // local time, which an instance in another zone reads hours off.
+            case MARIADB -> new MariaDBJdbcCustomization(true);
             // MySQLJdbcCustomization and MySQL8JdbcCustomization differ only in
             // supportsGenericLockAndFetch(); both emit LIMIT, which is what decides whether the
             // poll query parses. A URL cannot reveal the server version, so this assumes 8 or
             // later - what Ekbatan's migrations and examples target. A pre-8 server needs the
             // older one, set through Builder#customizeScheduler.
-            case MYSQL -> new MySQL8JdbcCustomization(false);
+            case MYSQL -> new MySQL8JdbcCustomization(true);
             // Unreachable today: ConnectionProvider's only construction path is a DataSourceConfig,
             // which rejects any URL outside these three. Kept so the switch degrades to
             // db-scheduler's own detection rather than to a wrong dialect.

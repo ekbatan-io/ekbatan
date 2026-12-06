@@ -54,6 +54,8 @@ ekbatan/
 │   │   ├── mysql/                         # MySQLKeyedLockProvider
 │   │   └── redis/                         # RedisKeyedLockProvider (Redisson + Redis testcontainer)
 │   ├── distributed-jobs-pg/               # JobRegistry integration tests (PostgreSQL)
+│   ├── distributed-jobs-mysql/            # JobRegistry on MySQL: DATETIME(6) times written in UTC
+│   ├── distributed-jobs-mariadb/          # JobRegistry on MariaDB: DATETIME(6) times written in UTC
 │   └── event-pipeline/                    # Debezium → Kafka JSON/Avro/Protobuf event streaming
 ├── build-logic/                           # Gradle build conventions (included build)
 └── config/checkstyle/                     # Checkstyle rules
@@ -137,7 +139,7 @@ Recurring background jobs that run on at-most-one instance across a cluster — 
 - **`DistributedJob`** — abstract class. Implementers provide `name()` (cluster-wide unique), `schedule()` (any db-scheduler `Schedule` — `FixedDelay`, `FixedRate`, `Cron`, `Daily`, etc.), and `execute(ExecutionContext)`.
 - **`JobRegistry`** — builder over db-scheduler's `Scheduler`. Auto-sizes `threads(jobs.size())` for the polling batch, swaps in `Executors.newVirtualThreadPerTaskExecutor()` for workers, registers a JVM shutdown hook by default. Curated knobs: `pollInterval`, `heartbeatInterval`, `shutdownMaxWait`, `registerShutdownHook`. Escape hatch: `customizeScheduler(Consumer<SchedulerBuilder>)` runs last in `build()` for any advanced db-scheduler setting not exposed (e.g. `missedHeartbeatsLimit`, `deleteUnresolvedAfter`, custom polling strategy).
 
-Coordination semantics are inherited from db-scheduler: every instance polls the shared `scheduled_tasks` table, only one wins the atomic claim per scheduled slot, dead executions are reclaimed via heartbeat staleness. The module needs a separate `scheduled_tasks` table provisioned in the application's database (db-scheduler's verbatim PG schema is in `ekbatan-integration-tests/distributed-jobs-pg/src/test/resources/db/migration/V0001__create_scheduled_tasks.sql`).
+Coordination semantics are inherited from db-scheduler: every instance polls the shared `scheduled_tasks` table, only one wins the atomic claim per scheduled slot, dead executions are reclaimed via heartbeat staleness. The module needs a separate `scheduled_tasks` table provisioned in the application's database (db-scheduler's verbatim PG schema is in `ekbatan-integration-tests/distributed-jobs-pg/src/test/resources/db/migration/V0001__create_scheduled_tasks.sql`). On MySQL and MariaDB its time columns are `DATETIME(6)`, which `JobRegistry` writes in UTC (db-scheduler's `alwaysPersistTimestampInUTC`, pinned with the dialect in `jdbcCustomizationFor`) - never `TIMESTAMP(6)`, which ends in 2038 and refuses the year 2500 db-scheduler writes as "never". `distributed-jobs-mysql` and `distributed-jobs-mariadb` pin both.
 
 ### Annotation Processor (`ekbatan-annotation-processor/`)
 

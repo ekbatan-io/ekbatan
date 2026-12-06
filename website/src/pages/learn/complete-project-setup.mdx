@@ -1401,20 +1401,22 @@ CREATE INDEX priority_execution_time_idx ON scheduled_tasks (priority desc, exec
 
 <div data-db="mariadb">
 
-<CodeBlock filename="src/main/resources/db/migration/V0002__scheduled_tasks.sql" language="sql" shadow="yellow" code={`-- db-scheduler's required schema (verbatim from its repo). Required when
--- ekbatan-distributed-jobs is on the classpath. db-scheduler owns this
--- table's schema; the type choices are db-scheduler's, not Ekbatan's.
+<CodeBlock filename="src/main/resources/db/migration/V0002__scheduled_tasks.sql" language="sql" shadow="yellow" code={`-- db-scheduler's required schema, with the DATETIME(6) time columns of its
+-- current one; Ekbatan writes them in UTC. Required when
+-- ekbatan-distributed-jobs is on the classpath. Not TIMESTAMP(6): it ends in
+-- 2106 (2038 before MariaDB 11.5) and refuses the year 2500 that
+-- db-scheduler writes as "never".
 create table scheduled_tasks (
     task_name VARCHAR(100) NOT NULL,
     task_instance VARCHAR(100) NOT NULL,
     task_data BLOB,
-    execution_time TIMESTAMP(6) NOT NULL,
+    execution_time DATETIME(6) NOT NULL,
     picked BOOLEAN NOT NULL,
     picked_by VARCHAR(50),
-    last_success TIMESTAMP(6) NULL,
-    last_failure TIMESTAMP(6) NULL,
+    last_success DATETIME(6) NULL,
+    last_failure DATETIME(6) NULL,
     consecutive_failures INT,
-    last_heartbeat TIMESTAMP(6) NULL,
+    last_heartbeat DATETIME(6) NULL,
     version BIGINT NOT NULL,
     priority SMALLINT,
     PRIMARY KEY (task_name, task_instance),
@@ -1427,20 +1429,21 @@ create table scheduled_tasks (
 
 <div data-db="mysql">
 
-<CodeBlock filename="src/main/resources/db/migration/V0002__scheduled_tasks.sql" language="sql" shadow="orange" code={`-- db-scheduler's required schema (verbatim from its repo). Required when
--- ekbatan-distributed-jobs is on the classpath. db-scheduler owns this
--- table's schema; the type choices are db-scheduler's, not Ekbatan's.
+<CodeBlock filename="src/main/resources/db/migration/V0002__scheduled_tasks.sql" language="sql" shadow="orange" code={`-- db-scheduler's required schema, with the DATETIME(6) time columns of its
+-- current one; Ekbatan writes them in UTC. Required when
+-- ekbatan-distributed-jobs is on the classpath. Not TIMESTAMP(6): it ends in
+-- January 2038 and refuses the year 2500 that db-scheduler writes as "never".
 create table scheduled_tasks (
     task_name VARCHAR(100) NOT NULL,
     task_instance VARCHAR(100) NOT NULL,
     task_data BLOB,
-    execution_time TIMESTAMP(6) NOT NULL,
+    execution_time DATETIME(6) NOT NULL,
     picked BOOLEAN NOT NULL,
     picked_by VARCHAR(50),
-    last_success TIMESTAMP(6) NULL,
-    last_failure TIMESTAMP(6) NULL,
+    last_success DATETIME(6) NULL,
+    last_failure DATETIME(6) NULL,
     consecutive_failures INT,
-    last_heartbeat TIMESTAMP(6) NULL,
+    last_heartbeat DATETIME(6) NULL,
     version BIGINT NOT NULL,
     priority SMALLINT,
     PRIMARY KEY (task_name, task_instance),

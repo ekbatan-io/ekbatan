@@ -54,6 +54,8 @@ include(
     "ekbatan-integration-tests-event-pipeline-debezium-kafka-protobuf-smt",
     "ekbatan-integration-tests-event-pipeline-debezium-kafka-dialects-smt",
     "ekbatan-integration-tests-distributed-jobs-pg",
+    "ekbatan-integration-tests-distributed-jobs-mysql",
+    "ekbatan-integration-tests-distributed-jobs-mariadb",
     "ekbatan-integration-tests-local-event-handler-shared",
     "ekbatan-integration-tests-local-event-handler-pg",
     "ekbatan-integration-tests-local-event-handler-mariadb",
@@ -103,6 +105,8 @@ project(":ekbatan-integration-tests-event-pipeline-debezium-kafka-avro-smt").pro
 project(":ekbatan-integration-tests-event-pipeline-debezium-kafka-protobuf-smt").projectDir = file("ekbatan-integration-tests/event-pipeline/debezium-kafka-protobuf-smt")
 project(":ekbatan-integration-tests-event-pipeline-debezium-kafka-dialects-smt").projectDir = file("ekbatan-integration-tests/event-pipeline/debezium-kafka-dialects-smt")
 project(":ekbatan-integration-tests-distributed-jobs-pg").projectDir = file("ekbatan-integration-tests/distributed-jobs-pg")
+project(":ekbatan-integration-tests-distributed-jobs-mysql").projectDir = file("ekbatan-integration-tests/distributed-jobs-mysql")
+project(":ekbatan-integration-tests-distributed-jobs-mariadb").projectDir = file("ekbatan-integration-tests/distributed-jobs-mariadb")
 project(":ekbatan-integration-tests-local-event-handler-shared").projectDir = file("ekbatan-integration-tests/local-event-handler/shared")
 project(":ekbatan-integration-tests-local-event-handler-pg").projectDir = file("ekbatan-integration-tests/local-event-handler/pg")
 project(":ekbatan-integration-tests-local-event-handler-mariadb").projectDir = file("ekbatan-integration-tests/local-event-handler/mariadb")

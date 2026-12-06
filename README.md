@@ -492,6 +492,7 @@ These are **not** examples in the "copy me" sense — they're the framework's ow
 | `core-repo/{pg,mysql,mariadb}/` | Repository CRUD coverage across all three supported databases (81 tests per dialect) |
 | `keyed-lock-provider/{pg,mariadb,mysql,redis}/` | `KeyedLockProvider` implementations and reentrancy/timeout coverage |
 | `distributed-jobs-pg/` | `JobRegistry` + `DistributedJob` cluster-exclusive scheduling |
+| `distributed-jobs-{mysql,mariadb}/` | `JobRegistry` on MySQL / MariaDB: `DATETIME(6)` times written in UTC, past 2038 |
 | `event-pipeline/` | End-to-end Debezium → Kafka pipeline with JSON, Avro (SMT), and Protobuf (SMT) variants |
 | `local-event-handler/{shared,pg,mariadb,mysql}/` | In-process consumer (fan-out + handling jobs) on PG / MariaDB / MySQL |
 | `di/{spring-boot-starter,quarkus,micronaut}/` | DI integration smoke tests for the framework's auto-config / extension / visitor |

@@ -109,9 +109,9 @@ CREATE INDEX last_heartbeat_idx        ON scheduled_tasks (last_heartbeat);
 CREATE INDEX priority_execution_time_idx ON scheduled_tasks (priority DESC, execution_time ASC);
 ```
 
-For the MySQL/MariaDB equivalents, see db-scheduler's [`postgresql_tables.sql`](https://github.com/kagkarlsson/db-scheduler/tree/master/db-scheduler/src/main/resources) and [`mysql_tables.sql`](https://github.com/kagkarlsson/db-scheduler/tree/master/db-scheduler/src/main/resources). The `TIMESTAMP WITH TIME ZONE` column is db-scheduler's choice (this is the one place the framework deliberately steps off the always-`TIMESTAMP` rule — db-scheduler owns the table and its schema).
+The `TIMESTAMP WITH TIME ZONE` column is db-scheduler's choice (this is the one place the framework deliberately steps off the always-`TIMESTAMP` rule — db-scheduler owns the table and its schema). On MySQL and MariaDB the time columns are `DATETIME(6)`, as in db-scheduler's current [`mysql_tables.sql`](https://github.com/kagkarlsson/db-scheduler/blob/master/db-scheduler/src/test/resources/mysql_tables.sql) and [`mariadb_tables.sql`](https://github.com/kagkarlsson/db-scheduler/blob/master/db-scheduler/src/test/resources/mariadb_tables.sql), and `JobRegistry` writes them in UTC whatever the JVM's time zone. Don't use `TIMESTAMP(6)` there: it ends in 2038 and refuses the year 2500 that db-scheduler writes as "never". [`scheduled_tasks`](../database/tables/scheduled-tasks.md) has the DDL for each database, and how to upgrade a `TIMESTAMP(6)` table.
 
-A reference migration lives in [`ekbatan-integration-tests/distributed-jobs-pg/src/test/resources/db/migration/V0001__create_scheduled_tasks.sql`](../../ekbatan-integration-tests/distributed-jobs-pg/src/test/resources/db/migration/V0001__create_scheduled_tasks.sql).
+Reference migrations live in the integration tests: [PostgreSQL](../../ekbatan-integration-tests/distributed-jobs-pg/src/test/resources/db/migration/V0001__create_scheduled_tasks.sql), [MySQL](../../ekbatan-integration-tests/distributed-jobs-mysql/src/test/resources/db/migration/V0001__create_scheduled_tasks.sql) and [MariaDB](../../ekbatan-integration-tests/distributed-jobs-mariadb/src/test/resources/db/migration/V0001__create_scheduled_tasks.sql).
 
 ## Wiring without DI
 
