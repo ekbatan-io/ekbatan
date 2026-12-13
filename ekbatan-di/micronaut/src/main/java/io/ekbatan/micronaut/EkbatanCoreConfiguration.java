@@ -14,10 +14,12 @@ import io.ekbatan.events.localeventhandler.config.LocalEventHandlerConfig;
 import io.micronaut.context.annotation.Bean;
 import io.micronaut.context.annotation.Factory;
 import io.micronaut.context.env.Environment;
+import io.micronaut.core.naming.NameUtils;
 import io.micronaut.core.naming.conventions.StringConvention;
 import jakarta.inject.Singleton;
 import java.io.IOException;
 import java.time.Clock;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -52,11 +54,12 @@ public class EkbatanCoreConfiguration {
      * map keyed by dotted paths with {@code [idx]} array notation (e.g. {@code groups[0].primaryConfig.jdbcUrl})
      * - the exact format JavaPropsMapper parses natively, so no custom tree reconstruction is needed.
      * {@link StringConvention#CAMEL_CASE} normalises every path segment to camelCase regardless of
-     * whether the source YAML uses kebab-case ({@code jdbc-url}) or camelCase ({@code jdbcUrl}),
-     * so the resulting keys always match the Ekbatan builder methods. The Jackson binding metadata
-     * lives inline on those classes via {@code @JsonDeserialize} / {@code @JsonPOJOBuilder} /
-     * {@code @JsonIgnore}, so the {@link JavaPropsMapper} below picks it up without any extra
-     * module registration.
+     * whether the source YAML uses kebab-case ({@code jdbc-url}), snake_case ({@code jdbc_url}) or
+     * camelCase ({@code jdbcUrl}), so the resulting keys always match the Ekbatan builder methods.
+     * Driver setting names are the exception: they are read from the raw view, exactly as written.
+     * The Jackson binding metadata lives inline on those classes via {@code @JsonDeserialize} /
+     * {@code @JsonPOJOBuilder} / {@code @JsonIgnore}, so the {@link JavaPropsMapper} below picks it
+     * up without any extra module registration.
      *
      * @param environment Micronaut's environment, source of the {@code ekbatan.sharding.*} keys.
      * @return the parsed {@link ShardingConfig} for the running application.
@@ -82,20 +85,22 @@ public class EkbatanCoreConfiguration {
         // Driver setting names must reach the driver exactly as written, and the camelCase view
         // re-cases the segments of flat keys: ApplicationName arrives as applicationName,
         // ha.enableJMX as ha.enableJmx, and the driver ignores both. Take those keys from the raw
-        // view instead, through the same normaliser Spring and Quarkus use, which leaves them
-        // untouched. The raw view holds a YAML list only as the whole structure - groups as a
-        // list of maps, every key in it as written - and flat keys (a properties file, a test's
-        // property provider) as leaves; both are walked, flat keys last so they take precedence.
+        // view instead, each under the config path the camelCase view gives it (see
+        // driverSettingKey), so the two views agree on which keys are driver settings and which
+        // config each belongs to. The raw view holds a YAML list only as the whole structure -
+        // groups as a list of maps, every key in it as written - and flat keys (a properties
+        // file, a test's property provider) as leaves; both are walked, flat keys last so they
+        // take precedence.
         var raw = environment.getProperties("ekbatan.sharding", StringConvention.RAW);
         var driverSettings = new LinkedHashMap<String, String>();
         raw.forEach((k, v) -> {
             if (v instanceof Map<?, ?> || v instanceof List<?>) {
-                collectDriverSettings(k, v, driverSettings, environment);
+                collectDriverSettings(k, "", v, driverSettings, environment);
             }
         });
         raw.forEach((k, v) -> {
             if (v != null && !(v instanceof Map<?, ?>) && !(v instanceof List<?>)) {
-                collectDriverSettings(k, v, driverSettings, environment);
+                collectDriverSettings(k, "", v, driverSettings, environment);
             }
         });
         driverSettings.forEach(props::setProperty);
@@ -278,8 +283,14 @@ public class EkbatanCoreConfiguration {
         return builder.build();
     }
 
+    /** The driver settings' container, as the camelCase view spells it. */
+    private static final String DRIVER_SETTINGS = "dataSourceProperties";
+
+    /** The prefix of every sharding key, which Micronaut's views leave out. */
+    private static final String SHARDING_PREFIX = "ekbatan.sharding.";
+
     private static boolean isDriverSetting(String canonicalKey) {
-        return canonicalKey.contains(".dataSourceProperties.");
+        return canonicalKey.contains("." + DRIVER_SETTINGS + ".");
     }
 
     /**
@@ -287,26 +298,63 @@ public class EkbatanCoreConfiguration {
      * {@code [i]}, every key exactly as written - and keeps the driver settings among them. A
      * value inside a raw structure may still hold a {@code ${...}} placeholder, so each one is
      * resolved here; a leaf the environment already resolved comes back unchanged.
+     *
+     * @param key the raw entry's key, as its configuration source wrote it.
+     * @param inside the path walked so far inside the entry's value; empty at the entry itself.
      */
     private static void collectDriverSettings(
-            String path, Object value, Map<String, String> into, Environment environment) {
+            String key, String inside, Object value, Map<String, String> into, Environment environment) {
         switch (value) {
             case null -> {}
             case Map<?, ?> map ->
-                map.forEach((key, nested) -> collectDriverSettings(path + "." + key, nested, into, environment));
+                map.forEach(
+                        (name, nested) -> collectDriverSettings(key, inside + "." + name, nested, into, environment));
             case List<?> list -> {
                 for (int i = 0; i < list.size(); i++) {
-                    collectDriverSettings(path + "[" + i + "]", list.get(i), into, environment);
+                    collectDriverSettings(key, inside + "[" + i + "]", list.get(i), into, environment);
                 }
             }
             default -> {
-                var canonical = PropertyKeyNormalizer.kebabToCamel(path);
-                if (isDriverSetting(canonical)) {
+                var canonical = driverSettingKey(key, inside);
+                if (canonical != null) {
                     into.put(
                             canonical,
                             environment.getPlaceholderResolver().resolveRequiredPlaceholders(value.toString()));
                 }
             }
         }
+    }
+
+    /**
+     * The key a raw leaf is read under when it is a driver setting, {@code null} when it is not:
+     * the path to its config exactly as the camelCase view spells it, then the setting's name
+     * exactly as written.
+     *
+     * <p>That path comes from Micronaut's own conversion, done the way the camelCase view does it,
+     * so the two can't disagree: Micronaut keeps a key from a configuration source hyphenated and
+     * in lower case - {@code dataSourceProperties}, {@code data-source-properties} and
+     * {@code data_source_properties} all become {@code data-source-properties} - but the keys
+     * inside a YAML list as written, and camel-cases the whole for the camelCase view. A setting
+     * the camelCase view drops is therefore always found here, under the same config: one written
+     * under {@code primary_config} belongs to {@code primaryConfig}, where the camelCase view puts
+     * that config's {@code jdbc_url}. Neither conversion adds or removes a dot, so a segment of the
+     * converted key is the segment at the same place in the raw one.
+     */
+    private static String driverSettingKey(String key, String inside) {
+        var converted = StringConvention.CAMEL_CASE
+                .format(NameUtils.hyphenate(SHARDING_PREFIX + key).substring(SHARDING_PREFIX.length()) + inside)
+                .split("\\.", -1);
+        for (int i = 1; i < converted.length - 1; i++) {
+            if (converted[i].equals(DRIVER_SETTINGS)) {
+                var asWritten = (key + inside).split("\\.", -1);
+                if (asWritten.length != converted.length) {
+                    throw new IllegalStateException("Cannot tell where the driver setting name starts in '"
+                            + SHARDING_PREFIX + key + inside + "'");
+                }
+                return String.join(".", Arrays.copyOfRange(converted, 0, i + 1)) + "."
+                        + String.join(".", Arrays.copyOfRange(asWritten, i + 1, asWritten.length));
+            }
+        }
+        return null;
     }
 }
