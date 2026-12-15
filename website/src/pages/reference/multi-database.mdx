@@ -100,6 +100,10 @@ For the MariaDB/MySQL equivalents, **drop the `WHERE` clause** and keep the pred
 
 ## Repository field-definition pattern (cross-dialect repos)
 
+**An application usually doesn't need this.** It runs on one database, so write its repositories
+for that one. This pattern is for code that has to run on whichever database it is given, such as
+a library shared by services on different databases, or Ekbatan's own event repositories (below).
+
 When a repository targets multiple dialects, define field constants in three parallel sets — `PG_*`, `MARIADB_*`, `MYSQL_*` — but **only for fields whose `SQLDataType` actually differs** (UUID and JSON columns). Keep dialect-neutral fields (`String`, `Instant`, `Boolean`, `Integer`, `Long`) as a single shared constant.
 
 In the constructor, switch on `dialect.family()`:
