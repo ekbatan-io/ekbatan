@@ -114,13 +114,16 @@ class DataSourceConfigDurationBindingTest {
                         + " refused (it used to mean milliseconds: 60000 is PT1M)");
     }
 
+    /** Only a real number gets the bare-number hint: {@code 5s} is what people try, and it is not one. */
     @ParameterizedTest
-    @ValueSource(strings = {"10s", "10 minutes", "P1W", "PT", "10m"})
-    void text_that_is_not_an_iso_duration_is_refused(String written) {
+    @ValueSource(strings = {"5s", "10m", "abc", "10 minutes", "600000ms", "P1W", "PT"})
+    void text_that_is_not_an_iso_duration_is_refused_without_the_bare_number_hint(String written) {
         assertThatThrownBy(() -> bind("idleTimeout", written))
                 .rootCause()
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("idleTimeout must be an ISO-8601 duration such as PT10M, but was '" + written + "'");
+                .hasMessage("idleTimeout must be an ISO-8601 duration such as PT10M, but was '" + written + "'")
+                .message()
+                .doesNotContain("bare number");
     }
 
     @ParameterizedTest

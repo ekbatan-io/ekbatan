@@ -523,6 +523,19 @@ class EkbatanCoreConfigurationTest {
         }
 
         @Test
+        void a_unit_suffix_is_refused_without_the_bare_number_hint() {
+            contextRunner
+                    .withPropertyValues(MINIMAL)
+                    .withPropertyValues(PRIMARY + "idle-timeout=5s")
+                    .run(ctx -> {
+                        assertThat(ctx).hasFailed();
+                        assertThat(ctx.getStartupFailure())
+                                .rootCause()
+                                .hasMessage("idleTimeout must be an ISO-8601 duration such as PT10M, but was '5s'");
+                    });
+        }
+
+        @Test
         void a_bare_jobs_or_local_event_handler_duration_is_refused_with_its_old_unit() {
             var keys = java.util.List.of(
                     "ekbatan.jobs.polling-interval",

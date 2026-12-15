@@ -68,12 +68,32 @@ class ConfigDurationsTest {
                         + " (it used to mean milliseconds: 600000 is PT10M)");
     }
 
+    /** {@code 5s} is what people try, and it is not a bare number: no hint about what a number used to mean. */
     @ParameterizedTest
-    @ValueSource(strings = {"30s", "5m", "1h30m", "P1W", "P1M", "P1Y", "PT", "P", "PT10", "ten seconds", "PT10S PT5S"})
-    void anything_else_is_refused_with_the_value_written(String written) {
+    @ValueSource(
+            strings = {
+                "5s",
+                "30s",
+                "5m",
+                "10m",
+                "abc",
+                "1h30m",
+                "600000ms",
+                "P1W",
+                "P1M",
+                "P1Y",
+                "PT",
+                "P",
+                "PT10",
+                "ten seconds",
+                "PT10S PT5S"
+            })
+    void anything_else_is_refused_with_the_value_written_and_no_bare_number_hint(String written) {
         assertThatThrownBy(() -> ConfigDurations.parse("ekbatan.x.wait", "PT30S", ChronoUnit.SECONDS, written))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("ekbatan.x.wait must be an ISO-8601 duration such as PT30S, but was '" + written + "'");
+                .hasMessage("ekbatan.x.wait must be an ISO-8601 duration such as PT30S, but was '" + written + "'")
+                .message()
+                .doesNotContain("bare number");
     }
 
     @ParameterizedTest
