@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
 
 import io.ekbatan.core.shard.ShardIdentifier;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import org.jooq.SQLDialect;
@@ -60,7 +61,7 @@ class ShardingConfigYamlTest {
                             username: app
                             password: secret
                             maximumPoolSize: 50
-                            leakDetectionThreshold: 0
+                            leakDetectionThreshold: PT0S
                   - group: 1
                     name: mexico
                     members:
@@ -234,11 +235,12 @@ class ShardingConfigYamlTest {
         if (raw.get("minimumIdle") instanceof Integer m) {
             builder.minimumIdle(m);
         }
-        if (raw.get("idleTimeout") instanceof Number n) {
-            builder.idleTimeout(n.longValue());
+        // written as ISO-8601 durations, handed to the builder as the milliseconds it takes
+        if (raw.get("idleTimeout") instanceof String d) {
+            builder.idleTimeout(Duration.parse(d).toMillis());
         }
-        if (raw.get("leakDetectionThreshold") instanceof Number n) {
-            builder.leakDetectionThreshold(n.longValue());
+        if (raw.get("leakDetectionThreshold") instanceof String d) {
+            builder.leakDetectionThreshold(Duration.parse(d).toMillis());
         }
         if (raw.get("dataSourceProperties") instanceof Map<?, ?> properties) {
             builder.dataSourceProperties((Map<String, ?>) properties);

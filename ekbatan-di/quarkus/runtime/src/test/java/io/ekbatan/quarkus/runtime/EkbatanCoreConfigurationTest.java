@@ -237,8 +237,8 @@ class EkbatanCoreConfigurationTest {
             var prefix = "ekbatan.sharding.groups[0].members[0].configs.primaryConfig.";
             p.put(prefix + "driverClassName", "org.postgresql.Driver");
             p.put(prefix + "minimumIdle", "2");
-            p.put(prefix + "idleTimeout", "600000");
-            p.put(prefix + "leakDetectionThreshold", "60000");
+            p.put(prefix + "idleTimeout", "PT10M");
+            p.put(prefix + "leakDetectionThreshold", "PT1M");
             registerConfig(p);
 
             var primary = bind().groups.get(0).members.get(0).configs.get("primaryConfig");
@@ -713,6 +713,78 @@ class EkbatanCoreConfigurationTest {
 
             assertThat(bind().groups.get(0).members.get(0).configs.get("primaryConfig").password)
                     .isEmpty();
+        }
+    }
+
+    /**
+     * Every Ekbatan duration is an ISO-8601 duration in configuration. A bare number used to be
+     * read as milliseconds for the two pool timeouts and as seconds for the rest; it is now
+     * refused.
+     */
+    @Nested
+    class DurationsAreIso8601 {
+
+        @Test
+        void a_bare_pool_timeout_is_refused_with_its_old_unit() {
+            for (var key : java.util.List.of("idleTimeout", "leak-detection-threshold")) {
+                var p = minimalCamelCase();
+                p.put("ekbatan.sharding.groups[0].members[0].configs.primaryConfig." + key, "600000");
+                registerConfig(p);
+
+                assertThatThrownBy(EkbatanCoreConfigurationTest::bind)
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessageContaining("Failed to bind 'ekbatan.sharding'")
+                        .rootCause()
+                        .hasMessageEndingWith(
+                                "; a bare number is refused (it used to mean milliseconds: 600000 is PT10M)");
+            }
+        }
+
+        @Test
+        void a_bare_jobs_or_local_event_handler_duration_is_refused_with_its_old_unit() {
+            var keys = java.util.List.of(
+                    "ekbatan.jobs.polling-interval",
+                    "ekbatan.jobs.heartbeat-interval",
+                    "ekbatan.jobs.shutdown-max-wait",
+                    "ekbatan.local-event-handler.fanout-poll-delay",
+                    "ekbatan.local-event-handler.handling-poll-delay",
+                    "ekbatan.local-event-handler.handling-max-backoff-cap",
+                    "ekbatan.local-event-handler.handling-retention-window");
+            for (var key : keys) {
+                registerConfig(Map.of(key, "10"));
+                var configuration = new EkbatanCoreConfiguration();
+
+                assertThatThrownBy(() -> {
+                            if (key.startsWith("ekbatan.jobs.")) {
+                                configuration.ekbatanJobsConfig();
+                            } else {
+                                configuration.ekbatanLocalEventHandlerConfig();
+                            }
+                        })
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessageStartingWith("Failed to bind 'ekbatan.")
+                        .rootCause()
+                        .hasMessageStartingWith(key + " must be an ISO-8601 duration")
+                        .hasMessageEndingWith("; a bare number is refused (it used to mean seconds: 10 is PT10S)");
+            }
+        }
+
+        @Test
+        void every_duration_reads_iso_8601() {
+            var p = minimalCamelCase();
+            p.put("ekbatan.sharding.groups[0].members[0].configs.primaryConfig.idle-timeout", "PT30M");
+            p.put("ekbatan.sharding.groups[0].members[0].configs.primaryConfig.leakDetectionThreshold", "PT0S");
+            p.put("ekbatan.jobs.polling-interval", "PT0.5S");
+            p.put("ekbatan.local-event-handler.handling-retention-window", "P7D");
+            registerConfig(p);
+
+            var primary = bind().groups.get(0).members.get(0).primaryConfig();
+            assertThat(primary.idleTimeout).contains(1_800_000L);
+            assertThat(primary.leakDetectionThreshold).contains(0L);
+            assertThat(new EkbatanCoreConfiguration().ekbatanJobsConfig().pollingInterval)
+                    .contains(java.time.Duration.ofMillis(500));
+            assertThat(new EkbatanCoreConfiguration().ekbatanLocalEventHandlerConfig().handlingRetentionWindow)
+                    .contains(java.time.Duration.ofDays(7));
         }
     }
 }

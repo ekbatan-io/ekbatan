@@ -23,7 +23,7 @@ import tools.jackson.databind.annotation.JsonPOJOBuilder;
  *   configs:
  *     primaryConfig:   { jdbcUrl: ..., username: ..., password: ..., maximumPoolSize: 20 }
  *     secondaryConfig: { jdbcUrl: ..., ... }
- *     lockConfig:      { jdbcUrl: ..., maximumPoolSize: 50, leakDetectionThreshold: 0 }
+ *     lockConfig:      { jdbcUrl: ..., maximumPoolSize: 50, leakDetectionThreshold: PT0S }
  * </pre>
  */
 @JsonDeserialize(builder = ShardMemberConfig.Builder.class)

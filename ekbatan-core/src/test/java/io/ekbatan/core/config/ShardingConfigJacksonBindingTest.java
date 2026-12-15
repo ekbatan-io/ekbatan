@@ -57,7 +57,7 @@ class ShardingConfigJacksonBindingTest {
                             username: app
                             password: secret
                             maximumPoolSize: 50
-                            leakDetectionThreshold: 0
+                            leakDetectionThreshold: PT0S
                   - group: 1
                     name: mexico
                     members:

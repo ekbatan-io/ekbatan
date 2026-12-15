@@ -9,6 +9,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Properties;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.exc.UnrecognizedPropertyException;
 import tools.jackson.dataformat.javaprop.JavaPropsMapper;
@@ -128,6 +130,60 @@ class JobsConfigJacksonBindingTest {
     @Test
     void spring_style_duration_shorthand_is_rejected() {
         assertThatThrownBy(() -> bind(Map.of("pollingInterval", "10s"))).hasMessageContaining("10s");
+    }
+
+    /**
+     * A bare number used to be read as seconds - {@code 10} bound as {@code PT10S} - in every DI
+     * integration, though no page ever showed one. Now it is refused, with what it used to mean.
+     */
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "pollingInterval   | ekbatan.jobs.polling-interval   | PT10S | 10   | 10 is PT10S",
+                "heartbeatInterval | ekbatan.jobs.heartbeat-interval | PT10S | 3    | 3 is PT3S",
+                "shutdownMaxWait   | ekbatan.jobs.shutdown-max-wait  | PT30M | 0    | 0 is PT0S",
+                "pollingInterval   | ekbatan.jobs.polling-interval   | PT10S | -5   | -5 is PT-5S",
+                "pollingInterval   | ekbatan.jobs.polling-interval   | PT10S | 1.5  | 10 is PT10S"
+            })
+    void a_bare_number_is_refused_with_what_it_used_to_mean(
+            String key, String setting, String example, String written, String oldMeaning) {
+        assertThatThrownBy(() -> bind(Map.of(key, written)))
+                .rootCause()
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(setting + " must be an ISO-8601 duration such as " + example
+                        + "; a bare number is refused (it used to mean seconds: " + oldMeaning + ")");
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {"pt5s | PT5S", "PT0.5S | PT0.5S", "PT0.0001S | PT0.0001S", "P1D | PT24H", "' PT5S ' | PT5S"})
+    void every_form_duration_parse_reads_is_accepted(String written, String expected) {
+        assertThat(bind(Map.of("pollingInterval", written)).pollingInterval).contains(Duration.parse(expected));
+    }
+
+    @Test
+    void a_blank_value_leaves_the_setting_unset() {
+        assertThat(bind(Map.of("pollingInterval", "")).pollingInterval).isEmpty();
+    }
+
+    @Test
+    void text_that_is_not_an_iso_duration_names_the_setting() {
+        assertThatThrownBy(() -> bind(Map.of("shutdownMaxWait", "30 minutes")))
+                .rootCause()
+                .hasMessage("ekbatan.jobs.shutdown-max-wait must be an ISO-8601 duration such as PT30M, but was"
+                        + " '30 minutes'");
+    }
+
+    @Test
+    void the_range_rules_stay_as_they_were() {
+        assertThatThrownBy(() -> bind(Map.of("pollingInterval", "PT0S")))
+                .rootCause()
+                .hasMessageStartingWith("ekbatan.jobs.polling-interval must be positive, but was PT0S.");
+        assertThatThrownBy(() -> bind(Map.of("shutdownMaxWait", "-PT1S")))
+                .rootCause()
+                .hasMessage("ekbatan.jobs.shutdown-max-wait cannot be negative, but was PT-1S.");
     }
 
     private static JobsConfig bind(Map<String, String> properties) {

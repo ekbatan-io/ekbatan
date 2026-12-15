@@ -2,12 +2,16 @@
 # in its configuration file, under the kebab-case key, each name exactly as the driver spells it.
 # The rest of the shard - URL, user, password, pool sizes - comes from the test and its container.
 # EkbatanSpringBootStarterIntegrationTest reads both back from a live connection.
+# The pool's two timeouts are ISO-8601 durations, as every Ekbatan duration is; the test reads
+# them back as the milliseconds the pool holds.
 ekbatan:
   sharding:
     groups:
       - members:
           - configs:
               primary-config:
+                idle-timeout: PT5M
+                leak-detection-threshold: PT30S
                 data-source-properties:
                   # a placeholder, resolved by Spring before Ekbatan reads it
                   ApplicationName: ${EKBATAN_DI_APPLICATION_NAME:ekbatan-spring-di}

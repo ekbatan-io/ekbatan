@@ -1,5 +1,7 @@
 package io.ekbatan.core.config;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import io.ekbatan.core.internal.ConfigDurations;
 import io.ekbatan.core.internal.Validate;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -55,10 +57,17 @@ public final class DataSourceConfig {
     /** Optional minimum number of idle connections kept warm. */
     public final Optional<Integer> minimumIdle;
 
-    /** Optional idle timeout in milliseconds. */
+    /**
+     * Optional idle timeout in milliseconds. Configuration writes it as an ISO-8601 duration
+     * ({@code PT10M}); a bare number is refused there.
+     */
     public final Optional<Long> idleTimeout;
 
-    /** Optional leak-detection threshold in milliseconds; logs a warning when a held connection exceeds it. */
+    /**
+     * Optional leak-detection threshold in milliseconds; logs a warning when a held connection
+     * exceeds it. Configuration writes it as an ISO-8601 duration ({@code PT1M}, or {@code PT0S}
+     * for off); a bare number is refused there.
+     */
     public final Optional<Long> leakDetectionThreshold;
 
     private DataSourceConfig(Builder builder) {
@@ -299,6 +308,18 @@ public final class DataSourceConfig {
         }
 
         /**
+         * Configuration's way in for {@code idleTimeout}: an ISO-8601 duration such as {@code PT10M},
+         * held as the milliseconds {@link #idleTimeout(long)} takes. A bare number is refused, as is
+         * a value finer than a millisecond; a blank one leaves the setting unset. Jackson picks this
+         * method over the {@code long} one because it is annotated.
+         */
+        @JsonProperty
+        private Builder idleTimeout(String idleTimeout) {
+            this.idleTimeout = ConfigDurations.parseMillis("idleTimeout", "PT10M", idleTimeout);
+            return this;
+        }
+
+        /**
          * Sets the Hikari leak-detection threshold in milliseconds.
          *
          * <p>Pass {@code 0} to switch leak detection off - Hikari's own way of disabling it, and
@@ -312,6 +333,19 @@ public final class DataSourceConfig {
          */
         public Builder leakDetectionThreshold(long leakDetectionThreshold) {
             this.leakDetectionThreshold = Optional.of(leakDetectionThreshold);
+            return this;
+        }
+
+        /**
+         * Configuration's way in for {@code leakDetectionThreshold}: an ISO-8601 duration such as
+         * {@code PT1M}, or {@code PT0S} to switch detection off, held as the milliseconds
+         * {@link #leakDetectionThreshold(long)} takes. Refuses what {@link #idleTimeout(String)}
+         * refuses.
+         */
+        @JsonProperty
+        private Builder leakDetectionThreshold(String leakDetectionThreshold) {
+            this.leakDetectionThreshold =
+                    ConfigDurations.parseMillis("leakDetectionThreshold", "PT1M", leakDetectionThreshold);
             return this;
         }
 

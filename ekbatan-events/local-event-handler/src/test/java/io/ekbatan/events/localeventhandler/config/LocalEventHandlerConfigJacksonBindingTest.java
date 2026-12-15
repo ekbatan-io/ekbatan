@@ -7,6 +7,8 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.PropertyNamingStrategies;
 import tools.jackson.databind.exc.UnrecognizedPropertyException;
@@ -103,6 +105,62 @@ class LocalEventHandlerConfigJacksonBindingTest {
         assertThat(cfg.fanoutBatchSize).isEmpty();
         assertThat(cfg.handlingPollDelay).isEmpty();
         assertThat(cfg.handling.enabled).isFalse();
+    }
+
+    /**
+     * A bare number used to be read as seconds - {@code 10} bound as {@code PT10S} - though no page
+     * ever showed one. Now every duration here is refused unless it is ISO-8601, with what the
+     * number used to mean.
+     */
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "fanout-poll-delay         | PT1S | 10 is PT10S",
+                "handling-poll-delay       | PT1S | 10 is PT10S",
+                "handling-max-backoff-cap  | PT5M | 10 is PT10S",
+                "handling-retention-window | P7D  | 10 is PT10S"
+            })
+    void a_bare_number_is_refused_with_what_it_used_to_mean(String key, String example, String oldMeaning) {
+        var asNumber = Map.<String, Object>of(key, 10);
+        var asText = Map.<String, Object>of(key, "10");
+        var message = "ekbatan.local-event-handler." + key + " must be an ISO-8601 duration such as "
+                + example + "; a bare number is refused (it used to mean seconds: " + oldMeaning
+                + ")";
+
+        assertThatThrownBy(() -> MAPPER.convertValue(asNumber, LocalEventHandlerConfig.class))
+                .rootCause()
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(message);
+        assertThatThrownBy(() -> MAPPER.convertValue(asText, LocalEventHandlerConfig.class))
+                .rootCause()
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(message);
+    }
+
+    @Test
+    void every_duration_reads_each_form_duration_parse_reads() {
+        var tree = new LinkedHashMap<String, Object>();
+        tree.put("fanout-poll-delay", "pt0.2s");
+        tree.put("handling-poll-delay", "PT0,15S");
+        tree.put("handling-max-backoff-cap", "PT5M");
+        tree.put("handling-retention-window", "P7D");
+
+        var cfg = MAPPER.convertValue(tree, LocalEventHandlerConfig.class);
+
+        assertThat(cfg.fanoutPollDelay).contains(Duration.ofMillis(200));
+        assertThat(cfg.handlingPollDelay).contains(Duration.ofMillis(150));
+        assertThat(cfg.handlingMaxBackoffCap).contains(Duration.ofMinutes(5));
+        assertThat(cfg.handlingRetentionWindow).contains(Duration.ofDays(7));
+    }
+
+    @Test
+    void text_that_is_not_an_iso_duration_names_the_setting() {
+        assertThatThrownBy(() ->
+                        MAPPER.convertValue(Map.of("handling-retention-window", "7d"), LocalEventHandlerConfig.class))
+                .rootCause()
+                .hasMessage("ekbatan.local-event-handler.handling-retention-window must be an ISO-8601 duration such"
+                        + " as P7D, but was '7d'");
     }
 
     @Test

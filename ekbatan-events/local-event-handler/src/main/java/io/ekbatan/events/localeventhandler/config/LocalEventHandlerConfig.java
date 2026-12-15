@@ -1,6 +1,9 @@
 package io.ekbatan.events.localeventhandler.config;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import io.ekbatan.core.internal.ConfigDurations;
 import java.time.Duration;
+import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import tools.jackson.databind.annotation.JsonDeserialize;
 import tools.jackson.databind.annotation.JsonPOJOBuilder;
@@ -15,6 +18,9 @@ import tools.jackson.databind.annotation.JsonPOJOBuilder;
  * <p>Every duration / batch-size knob is {@link Optional} so callers can set only the subset they
  * care about and leave the rest to the framework default at job-builder-apply time. The nested
  * {@link HandlingConfig#enabled} flag defaults to {@code false} - opt-in only.
+ *
+ * <p>In configuration each duration is an ISO-8601 duration ({@code PT1S}, {@code P7D}). A bare
+ * number is refused: it used to be read as seconds, though no page ever showed one.
  */
 @JsonDeserialize(builder = LocalEventHandlerConfig.Builder.class)
 public final class LocalEventHandlerConfig {
@@ -85,6 +91,14 @@ public final class LocalEventHandlerConfig {
             return this;
         }
 
+        /** Configuration's way in for {@code ekbatan.local-event-handler.fanout-poll-delay}; see {@link ConfigDurations}. */
+        @JsonProperty
+        private Builder fanoutPollDelay(String fanoutPollDelay) {
+            this.fanoutPollDelay = ConfigDurations.parse(
+                    "ekbatan.local-event-handler.fanout-poll-delay", "PT1S", ChronoUnit.SECONDS, fanoutPollDelay);
+            return this;
+        }
+
         /**
          * Overrides the fanout batch size.
          *
@@ -104,6 +118,14 @@ public final class LocalEventHandlerConfig {
          */
         public Builder handlingPollDelay(Duration handlingPollDelay) {
             this.handlingPollDelay = Optional.ofNullable(handlingPollDelay);
+            return this;
+        }
+
+        /** Configuration's way in for {@code ekbatan.local-event-handler.handling-poll-delay}; see {@link ConfigDurations}. */
+        @JsonProperty
+        private Builder handlingPollDelay(String handlingPollDelay) {
+            this.handlingPollDelay = ConfigDurations.parse(
+                    "ekbatan.local-event-handler.handling-poll-delay", "PT1S", ChronoUnit.SECONDS, handlingPollDelay);
             return this;
         }
 
@@ -129,6 +151,17 @@ public final class LocalEventHandlerConfig {
             return this;
         }
 
+        /** Configuration's way in for {@code ekbatan.local-event-handler.handling-max-backoff-cap}; see {@link ConfigDurations}. */
+        @JsonProperty
+        private Builder handlingMaxBackoffCap(String handlingMaxBackoffCap) {
+            this.handlingMaxBackoffCap = ConfigDurations.parse(
+                    "ekbatan.local-event-handler.handling-max-backoff-cap",
+                    "PT5M",
+                    ChronoUnit.SECONDS,
+                    handlingMaxBackoffCap);
+            return this;
+        }
+
         /**
          * Overrides the retention window.
          *
@@ -137,6 +170,17 @@ public final class LocalEventHandlerConfig {
          */
         public Builder handlingRetentionWindow(Duration handlingRetentionWindow) {
             this.handlingRetentionWindow = Optional.ofNullable(handlingRetentionWindow);
+            return this;
+        }
+
+        /** Configuration's way in for {@code ekbatan.local-event-handler.handling-retention-window}; see {@link ConfigDurations}. */
+        @JsonProperty
+        private Builder handlingRetentionWindow(String handlingRetentionWindow) {
+            this.handlingRetentionWindow = ConfigDurations.parse(
+                    "ekbatan.local-event-handler.handling-retention-window",
+                    "P7D",
+                    ChronoUnit.SECONDS,
+                    handlingRetentionWindow);
             return this;
         }
 

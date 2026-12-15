@@ -1,7 +1,10 @@
 package io.ekbatan.distributedjobs.config;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import io.ekbatan.core.internal.ConfigDurations;
 import io.ekbatan.core.internal.Validate;
 import java.time.Duration;
+import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import tools.jackson.databind.annotation.JsonDeserialize;
 import tools.jackson.databind.annotation.JsonPOJOBuilder;
@@ -29,6 +32,9 @@ import tools.jackson.databind.annotation.JsonPOJOBuilder;
  *
  * <p>This list used to read simply "falls through to db-scheduler's framework default", which was
  * true of two of the three and quietly wrong about the heartbeat.
+ *
+ * <p>In configuration each knob is an ISO-8601 duration ({@code PT10S}, {@code PT30M}). A bare
+ * number is refused: it used to be read as seconds, though no page ever showed one.
  */
 @JsonDeserialize(builder = JobsConfig.Builder.class)
 public final class JobsConfig {
@@ -111,6 +117,14 @@ public final class JobsConfig {
             return this;
         }
 
+        /** Configuration's way in for {@code ekbatan.jobs.polling-interval}; see {@link ConfigDurations}. */
+        @JsonProperty
+        private Builder pollingInterval(String pollingInterval) {
+            this.pollingInterval = ConfigDurations.parse(
+                    "ekbatan.jobs.polling-interval", "PT10S", ChronoUnit.SECONDS, pollingInterval);
+            return this;
+        }
+
         /**
          * Overrides the heartbeat interval.
          *
@@ -122,6 +136,14 @@ public final class JobsConfig {
             return this;
         }
 
+        /** Configuration's way in for {@code ekbatan.jobs.heartbeat-interval}; see {@link ConfigDurations}. */
+        @JsonProperty
+        private Builder heartbeatInterval(String heartbeatInterval) {
+            this.heartbeatInterval = ConfigDurations.parse(
+                    "ekbatan.jobs.heartbeat-interval", "PT10S", ChronoUnit.SECONDS, heartbeatInterval);
+            return this;
+        }
+
         /**
          * Overrides the shutdown grace period.
          *
@@ -130,6 +152,14 @@ public final class JobsConfig {
          */
         public Builder shutdownMaxWait(Duration shutdownMaxWait) {
             this.shutdownMaxWait = Optional.ofNullable(shutdownMaxWait);
+            return this;
+        }
+
+        /** Configuration's way in for {@code ekbatan.jobs.shutdown-max-wait}; see {@link ConfigDurations}. */
+        @JsonProperty
+        private Builder shutdownMaxWait(String shutdownMaxWait) {
+            this.shutdownMaxWait = ConfigDurations.parse(
+                    "ekbatan.jobs.shutdown-max-wait", "PT30M", ChronoUnit.SECONDS, shutdownMaxWait);
             return this;
         }
 

@@ -1,6 +1,7 @@
 package io.ekbatan.test.di;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.ekbatan.micronaut.EkbatanCoreConfiguration;
 import io.micronaut.context.ApplicationContext;
@@ -158,6 +159,90 @@ class EkbatanMicronautKeySpellingTest {
             assertThat(localEventHandler.fanoutBatchSize).contains(100);
             assertThat(localEventHandler.handlingPollDelay).contains(Duration.ofMillis(300));
             assertThat(localEventHandler.handling.enabled).isTrue();
+        });
+    }
+
+    @Test
+    void every_duration_in_a_real_application_yml_reads_iso_8601(@TempDir Path dir) throws IOException {
+        // GIVEN - each Ekbatan duration written the one way it is read, next to a driver setting
+        // that keeps the driver's own unit
+        var yaml = """
+                ekbatan:
+                  sharding:
+                    defaultShard:
+                      group: 0
+                      member: 0
+                    groups:
+                      - group: 0
+                        name: default
+                        members:
+                          - member: 0
+                            configs:
+                              primaryConfig:
+                                jdbcUrl: jdbc:postgresql://h/db
+                                idle-timeout: PT10M
+                                leakDetectionThreshold: PT0S
+                                dataSourceProperties:
+                                  connectTimeout: 10
+                  jobs:
+                    polling-interval: PT0.5S
+                  local-event-handler:
+                    handling-retention-window: P7D
+                """;
+
+        withApplicationYml(dir, yaml, env -> {
+            // WHEN
+            var primary = new EkbatanCoreConfiguration()
+                    .ekbatanShardingConfig(env)
+                    .groups
+                    .get(0)
+                    .members
+                    .get(0)
+                    .primaryConfig();
+
+            // THEN - the pool's in milliseconds, the driver's untouched
+            assertThat(primary.idleTimeout).contains(600_000L);
+            assertThat(primary.leakDetectionThreshold).contains(0L);
+            assertThat(primary.dataSourceProperties).containsExactly(Map.entry("connectTimeout", "10"));
+            assertThat(new EkbatanCoreConfiguration().ekbatanJobsConfig(env).pollingInterval)
+                    .contains(Duration.ofMillis(500));
+            assertThat(new EkbatanCoreConfiguration().ekbatanLocalEventHandlerConfig(env).handlingRetentionWindow)
+                    .contains(Duration.ofDays(7));
+        });
+    }
+
+    @Test
+    void a_bare_number_in_a_real_application_yml_is_refused(@TempDir Path dir) throws IOException {
+        // GIVEN - the numbers YAML reads as numbers, as the old pool settings were written
+        var yaml = """
+                ekbatan:
+                  sharding:
+                    defaultShard:
+                      group: 0
+                      member: 0
+                    groups:
+                      - group: 0
+                        name: default
+                        members:
+                          - member: 0
+                            configs:
+                              primaryConfig:
+                                jdbcUrl: jdbc:postgresql://h/db
+                                idleTimeout: 600000
+                  jobs:
+                    polling-interval: 10
+                """;
+
+        withApplicationYml(dir, yaml, env -> {
+            // WHEN / THEN - refused, saying what the number used to mean
+            assertThatThrownBy(() -> new EkbatanCoreConfiguration().ekbatanShardingConfig(env))
+                    .rootCause()
+                    .hasMessage("idleTimeout must be an ISO-8601 duration such as PT10M; a bare number is refused"
+                            + " (it used to mean milliseconds: 600000 is PT10M)");
+            assertThatThrownBy(() -> new EkbatanCoreConfiguration().ekbatanJobsConfig(env))
+                    .rootCause()
+                    .hasMessage("ekbatan.jobs.polling-interval must be an ISO-8601 duration such as PT10S; a bare"
+                            + " number is refused (it used to mean seconds: 10 is PT10S)");
         });
     }
 
