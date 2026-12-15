@@ -91,7 +91,7 @@ lock-config:
     connectTimeout: 10             # the driver's setting: PostgreSQL reads seconds
 ```
 
-**From an earlier version:** `idle-timeout` and `leak-detection-threshold` used to be milliseconds. `600000` is now `PT10M`, `60000` is `PT1M`, `30000` is `PT30S` and `0` is `PT0S`. The jobs and local-event-handler durations always appeared here in ISO-8601, but a bare number there used to be read quietly as seconds: `10` was `PT10S`.
+**Upgrading from 1.2.0 or earlier:** `idle-timeout` and `leak-detection-threshold` used to be milliseconds. `600000` is now `PT10M`, `60000` is `PT1M`, `30000` is `PT30S` and `0` is `PT0S`. The jobs and local-event-handler durations always appeared here in ISO-8601, but a bare number there used to be read quietly as seconds: `10` was `PT10S`.
 
 ## No user name or secret in the URL
 
