@@ -476,6 +476,8 @@ For broader native-image considerations, see [docs/runtime/native-image.md](/ref
 
 Same `ekbatan.namespace` / `ekbatan.local-event-handler.*` / `ekbatan.jobs.*` properties as Spring/Quarkus. Both kebab-case and camelCase keys are accepted before binding. This includes root names (`local-event-handler` / `localEventHandler`), leaf names (`fanout-poll-delay` / `fanoutPollDelay`, `polling-interval` / `pollingInterval`), and shard datasource slots (`jobs-config` / `jobsConfig`, `lock-config` / `lockConfig`). Java lookups through `configFor(...)` must use camelCase: `configFor("jobsConfig")`, `configFor("lockConfig")`.
 
+Every duration is ISO-8601 (`PT0.2S`, `PT10S`, `P7D`); shorthand such as `10s` and bare numbers are refused at startup. See [Durations](/reference/connecting/#durations).
+
 ## What's deliberately *not* bridged
 
 - **Micronaut Data** — can coexist with Ekbatan in the same app (different concerns, different datasources or the same one) but the framework does not integrate with Micronaut Data repositories.

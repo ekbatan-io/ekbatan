@@ -434,6 +434,8 @@ See [`ekbatan-examples/spring-boot-wallet-rest-gradle-pg`](../../ekbatan-example
 
 All rows above also accept camelCase aliases: `ekbatan.localEventHandler.*`, `fanoutPollDelay`, `handlingPollDelay`, `handlingMaxBackoffCap`, `handlingRetentionWindow`, `ekbatan.jobs.pollingInterval`, `heartbeatInterval`, and `shutdownMaxWait`.
 
+Every duration is ISO-8601 (`PT0.2S`, `PT10S`, `P7D`); shorthand such as `10s` and bare numbers are refused at startup. See [Durations](../database/connecting.md#durations).
+
 ## What's deliberately *not* bridged
 
 - **Spring's `@Transactional` / `PlatformTransactionManager`** — Ekbatan owns its own `TransactionManager`. Code outside an Action that needs database transactions should use the host framework's facilities directly on its own datasource. The action boundary *is* the transaction boundary.

@@ -223,7 +223,7 @@ ekbatan:
       enabled: true            # opt in to running EventHandlingJob in this process
 ```
 
-> **Durations are ISO-8601.** `PT10S` (10 seconds), `PT0.2S` (200 ms), `PT5M` (5 minutes). Spring Boot's shorthand - `10s`, `200ms` - is **not** accepted: the value is bound by Jackson's `Duration` deserializer, which calls `Duration.parse`, so a shorthand value fails at startup with `Cannot deserialize value of type java.time.Duration`.
+> **Durations are ISO-8601.** `PT10S` (10 seconds), `PT0.2S` (200 ms), `PT5M` (5 minutes), `P7D` (7 days). Anything else stops the application at startup with a message naming the setting. That includes Spring Boot's shorthand - `10s`, `200ms` - and a bare number: `10` used to be read quietly as 10 seconds, and is now refused. See [Durations](../database/connecting.md#durations).
 
 The opt-in for `EventHandlingJob` exists because some deployments want the fan-out path on (so events leave the outbox into `event_notifications`) without running handlers locally — e.g. a separate worker process picks them up. Default is **off**.
 

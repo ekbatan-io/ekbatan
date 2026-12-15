@@ -233,7 +233,7 @@ sharding:
               password: ${APP_PASSWORD}
               maximum-pool-size: 40              # per-instance — sized for the concurrent leases this instance holds
               minimum-idle: 5
-              leak-detection-threshold: 120000   # set comfortably above your largest expected maxHold
+              leak-detection-threshold: PT2M     # set comfortably above your largest expected maxHold
 ```
 
 Pull it out and wire the provider:

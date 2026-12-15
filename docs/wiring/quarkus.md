@@ -434,7 +434,7 @@ ekbatan.jobs.polling-interval=PT1S
 ekbatan.jobs.shutdown-max-wait=PT5S
 ```
 
-> **Durations are ISO-8601.** `PT10S` (10 seconds), `PT0.2S` (200 ms), `PT5M` (5 minutes). Spring Boot's shorthand - `10s`, `200ms` - is **not** accepted: the value is bound by Jackson's `Duration` deserializer, which calls `Duration.parse`, so a shorthand value fails at startup with `Cannot deserialize value of type java.time.Duration`.
+> **Durations are ISO-8601.** `PT10S` (10 seconds), `PT0.2S` (200 ms), `PT5M` (5 minutes), `P7D` (7 days). Anything else stops the application at startup with a message naming the setting. That includes Spring Boot's shorthand - `10s`, `200ms` - and a bare number: `10` used to be read quietly as 10 seconds, and is now refused. See [Durations](../database/connecting.md#durations).
 
 ## What's deliberately *not* bridged
 

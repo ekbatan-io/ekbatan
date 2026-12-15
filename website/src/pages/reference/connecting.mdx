@@ -14,7 +14,7 @@ lead: 'Every entry of a shard member’s configs map (primary-config, secondary-
 | `password` | no | The login password. Leave it out for a login that has none: an IAM token, a client certificate, Kerberos, or a driver plugin that supplies it. The empty string stays a valid password. |
 | `driver-class-name` | no | The JDBC driver class, when it should not be found from the URL. A blank value means none, as when it is left out. |
 | `data-source-properties` | no | Extra settings for the driver; see below. |
-| `maximum-pool-size`, `minimum-idle`, `idle-timeout`, `leak-detection-threshold` | no | Pool settings. |
+| `maximum-pool-size`, `minimum-idle`, `idle-timeout`, `leak-detection-threshold` | no | Pool settings. The two timeouts are lengths of time: see [Durations](#durations). |
 
 With no `username`, and nothing else supplying one, the PostgreSQL, MySQL and MariaDB drivers all log in as the operating-system user. Ekbatan therefore logs a warning when a pool or a migration is built without a username.
 
@@ -70,6 +70,28 @@ dataSourceConfig()
         .dataSourceProperties(Map.of("ApplicationName", "orders-service"))
         .build();
 ```
+
+## Durations
+
+Every length of time Ekbatan reads from configuration is an ISO-8601 duration, as Java's `Duration.parse` reads it: `PT30S` is 30 seconds, `PT10M` 10 minutes, `PT1H30M` an hour and a half, `P7D` 7 days, `PT0.5S` half a second. Here that means `idle-timeout` and `leak-detection-threshold`; it is the same for every duration under `ekbatan.jobs` ([Distributed jobs](/reference/jobs/distributed-jobs/)) and `ekbatan.local-event-handler` ([Local event handler](/reference/events/local-event-handler/)).
+
+- **A bare number is refused**, never read in some unit. `idle-timeout: 600000` stops the application at startup with `idleTimeout must be an ISO-8601 duration such as PT10M; a bare number is refused (it used to mean milliseconds: 600000 is PT10M)`.
+- **Shorthand is refused too.** `10s`, `5m` and `1h` are not ISO-8601: `idleTimeout must be an ISO-8601 duration such as PT10M, but was '5m'`.
+- **A blank value leaves the setting unset**, as when it is left out - which is what an unset `${VARIABLE:}` placeholder gives.
+- **The pool counts whole milliseconds**, so a value finer than that (`PT0.0005S`) is refused rather than rounded.
+- **Driver settings keep the driver's own unit.** Ekbatan does not read what is in `data-source-properties`; the driver does, in the unit it documents - PostgreSQL's `connectTimeout` in seconds, MySQL's in milliseconds.
+
+```yaml
+lock-config:
+  jdbc-url: jdbc:postgresql://locks-db.internal:5432/orders
+  username: orders_app
+  idle-timeout: PT10M              # Ekbatan's setting: ISO-8601
+  leak-detection-threshold: PT0S   # PT0S turns leak detection off
+  data-source-properties:
+    connectTimeout: 10             # the driver's setting: PostgreSQL reads seconds
+```
+
+**From an earlier version:** `idle-timeout` and `leak-detection-threshold` used to be milliseconds. `600000` is now `PT10M`, `60000` is `PT1M`, `30000` is `PT30S` and `0` is `PT0S`. The jobs and local-event-handler durations always appeared here in ISO-8601, but a bare number there used to be read quietly as seconds: `10` was `PT10S`.
 
 ## No user name or secret in the URL
 

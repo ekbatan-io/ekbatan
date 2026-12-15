@@ -243,7 +243,7 @@ sharding:
               username: wallets_app
               password: ${EU_1_PASSWORD}
               maximum-pool-size: 20
-              leak-detection-threshold: 30000
+              leak-detection-threshold: PT30S
             secondary-config:              # optional, but encouraged
               jdbc-url: jdbc:postgresql://global-eu-1-ro.example.com:5432/wallets
               username: wallets_app_ro
@@ -254,7 +254,7 @@ sharding:
               username: wallets_lock
               password: ${EU_1_LOCK_PASSWORD}
               maximum-pool-size: 50
-              leak-detection-threshold: 0   # locks may sit idle while held; disable
+              leak-detection-threshold: PT0S   # locks may sit idle while held; disable
 
         - member: 1
           name: global-eu-2

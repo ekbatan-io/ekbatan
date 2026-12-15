@@ -2294,7 +2294,7 @@ The framework reads connection coordinates from `ekbatan.sharding.*`. Each shard
 
 - **`primary-config`** — general request/transaction work, sized for HTTP parallelism (~20 conns).
 - **`jobs-config`** — the distributed-jobs runtime, kept separate (~5 conns) so a job storm can't starve user requests.
-- **`lock-config`** — backs the keyed-lock provider (~30 conns, one pinned per active lease; `leak-detection-threshold: 0` because leases may legitimately be held for a while).
+- **`lock-config`** — backs the keyed-lock provider (~30 conns, one pinned per active lease; `leak-detection-threshold: PT0S` because leases may legitimately be held for a while).
 
 Every field of a pool's entry - including `data-source-properties` for extra driver settings - is in [Connecting to the database](/reference/connecting/).
 
@@ -2353,7 +2353,7 @@ Note what's **NOT** here: no `spring.datasource.*`, no `datasources.default`, no
                   password: wallet
                   driver-class-name: org.postgresql.Driver
                   maximum-pool-size: 30
-                  leak-detection-threshold: 0
+                  leak-detection-threshold: PT0S
     local-event-handler:
       handling:
         enabled: true
@@ -2394,7 +2394,7 @@ Note what's **NOT** here: no `spring.datasource.*`, no `datasources.default`, no
                   password: wallet
                   driver-class-name: org.mariadb.jdbc.Driver
                   maximum-pool-size: 30
-                  leak-detection-threshold: 0
+                  leak-detection-threshold: PT0S
     local-event-handler:
       handling:
         enabled: true
@@ -2437,7 +2437,7 @@ Note what's **NOT** here: no `spring.datasource.*`, no `datasources.default`, no
                   password: wallet
                   driver-class-name: com.mysql.cj.jdbc.Driver
                   maximum-pool-size: 30
-                  leak-detection-threshold: 0
+                  leak-detection-threshold: PT0S
     local-event-handler:
       handling:
         enabled: true
@@ -2473,7 +2473,7 @@ ekbatan.sharding.groups[0].members[0].configs.lock-config.username=wallet
 ekbatan.sharding.groups[0].members[0].configs.lock-config.password=wallet
 ekbatan.sharding.groups[0].members[0].configs.lock-config.driver-class-name=org.postgresql.Driver
 ekbatan.sharding.groups[0].members[0].configs.lock-config.maximum-pool-size=30
-ekbatan.sharding.groups[0].members[0].configs.lock-config.leak-detection-threshold=0
+ekbatan.sharding.groups[0].members[0].configs.lock-config.leak-detection-threshold=PT0S
 
 `} />
 
@@ -2507,7 +2507,7 @@ ekbatan.sharding.groups[0].members[0].configs.lock-config.username=wallet
 ekbatan.sharding.groups[0].members[0].configs.lock-config.password=wallet
 ekbatan.sharding.groups[0].members[0].configs.lock-config.driver-class-name=org.mariadb.jdbc.Driver
 ekbatan.sharding.groups[0].members[0].configs.lock-config.maximum-pool-size=30
-ekbatan.sharding.groups[0].members[0].configs.lock-config.leak-detection-threshold=0
+ekbatan.sharding.groups[0].members[0].configs.lock-config.leak-detection-threshold=PT0S
 
 `} />
 
@@ -2543,7 +2543,7 @@ ekbatan.sharding.groups[0].members[0].configs.lock-config.username=wallet
 ekbatan.sharding.groups[0].members[0].configs.lock-config.password=wallet
 ekbatan.sharding.groups[0].members[0].configs.lock-config.driver-class-name=com.mysql.cj.jdbc.Driver
 ekbatan.sharding.groups[0].members[0].configs.lock-config.maximum-pool-size=30
-ekbatan.sharding.groups[0].members[0].configs.lock-config.leak-detection-threshold=0
+ekbatan.sharding.groups[0].members[0].configs.lock-config.leak-detection-threshold=PT0S
 
 `} />
 
@@ -2584,7 +2584,7 @@ ekbatan.sharding.groups[0].members[0].configs.lock-config.leak-detection-thresho
                   password: wallet
                   driver-class-name: org.postgresql.Driver
                   maximum-pool-size: 30
-                  leak-detection-threshold: 0
+                  leak-detection-threshold: PT0S
     local-event-handler:
       handling:
         enabled: true
@@ -2626,7 +2626,7 @@ ekbatan.sharding.groups[0].members[0].configs.lock-config.leak-detection-thresho
                   password: wallet
                   driver-class-name: org.mariadb.jdbc.Driver
                   maximum-pool-size: 30
-                  leak-detection-threshold: 0
+                  leak-detection-threshold: PT0S
     local-event-handler:
       handling:
         enabled: true
@@ -2670,7 +2670,7 @@ ekbatan.sharding.groups[0].members[0].configs.lock-config.leak-detection-thresho
                   password: wallet
                   driver-class-name: com.mysql.cj.jdbc.Driver
                   maximum-pool-size: 30
-                  leak-detection-threshold: 0
+                  leak-detection-threshold: PT0S
     local-event-handler:
       handling:
         enabled: true

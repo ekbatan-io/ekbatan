@@ -706,6 +706,8 @@ public final class Foo {
 | Collection | `List<T>` | `new ArrayList<>()` | Replace: `new ArrayList<>(value)`, Add: `this.list.add(value)` | `List.copyOf(builder.field)` (rejects null) |
 | Field with dependent default | `Optional<T>` | `Optional.empty()` | `this.field = Optional.of(value)` | `builder.field.orElseGet(() -> computeDefault())` |
 
+**A duration read from configuration** is an ISO-8601 duration (`PT10S`, `PT10M`, `P7D`) and nothing else: a bare number is refused, never read in some unit. Keep the builder's typed setter for code (`Duration`, or `long` milliseconds where Hikari needs them) and add a private `@JsonProperty` `String` overload of the same name that calls `ConfigDurations.parse` / `parseMillis` - Jackson picks the annotated overload, so every mapper (the three DIs and a plain YAML read) gets the rule. Driver settings in `dataSourceProperties` are the driver's, in its own unit, and are never read this way.
+
 #### Naming Conventions for Builder Methods
 
 - **Static factory**: named after the thing being built — `foo()`, `actionExecutor()`, `executionConfiguration()`
