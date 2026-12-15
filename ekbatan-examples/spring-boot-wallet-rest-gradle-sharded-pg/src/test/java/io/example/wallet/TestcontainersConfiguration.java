@@ -62,7 +62,7 @@ class TestcontainersConfiguration {
         addDataSource(registry, prefix + ".configs.primaryConfig", jdbcUrl, username, password, driverClassName, 5);
         addDataSource(registry, prefix + ".configs.jobsConfig", jdbcUrl, username, password, driverClassName, 4);
         addDataSource(registry, prefix + ".configs.lockConfig", jdbcUrl, username, password, driverClassName, 15);
-        registry.add(prefix + ".configs.lockConfig.leakDetectionThreshold", () -> "0");
+        registry.add(prefix + ".configs.lockConfig.leakDetectionThreshold", () -> "PT0S");
     }
 
     private static void addDataSource(

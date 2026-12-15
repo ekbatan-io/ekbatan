@@ -38,7 +38,7 @@ ekbatan:
                 password: wallet
                 driverClassName: org.mariadb.jdbc.Driver
                 maximumPoolSize: 30
-                leakDetectionThreshold: 0
+                leakDetectionThreshold: PT0S
       - group: 1
         name: mexico
         members:
@@ -65,7 +65,7 @@ ekbatan:
                 password: wallet
                 driverClassName: org.mariadb.jdbc.Driver
                 maximumPoolSize: 30
-                leakDetectionThreshold: 0
+                leakDetectionThreshold: PT0S
   local-event-handler:
     handling:
       enabled: true

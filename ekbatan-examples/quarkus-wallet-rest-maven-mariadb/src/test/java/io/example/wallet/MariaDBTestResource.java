@@ -81,7 +81,7 @@ public class MariaDBTestResource implements QuarkusTestResourceLifecycleManager 
         addDataSource(props, prefix + ".configs.primaryConfig", jdbcUrl, username, password, driverClassName, "5");
         addDataSource(props, prefix + ".configs.jobsConfig", jdbcUrl, username, password, driverClassName, "4");
         addDataSource(props, prefix + ".configs.lockConfig", jdbcUrl, username, password, driverClassName, "15");
-        props.put(prefix + ".configs.lockConfig.leakDetectionThreshold", "0");
+        props.put(prefix + ".configs.lockConfig.leakDetectionThreshold", "PT0S");
     }
 
     private static void addDataSource(

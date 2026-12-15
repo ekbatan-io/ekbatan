@@ -40,7 +40,7 @@ ekbatan:
                 password: wallet
                 driverClassName: org.postgresql.Driver
                 maximumPoolSize: 30
-                leakDetectionThreshold: 0
+                leakDetectionThreshold: PT0S
       - group: 1
         name: mexico
         members:
@@ -67,7 +67,7 @@ ekbatan:
                 password: wallet
                 driverClassName: org.postgresql.Driver
                 maximumPoolSize: 30
-                leakDetectionThreshold: 0
+                leakDetectionThreshold: PT0S
   # ISO-8601, the format java.time.Duration.parse accepts - PT10S, and not Spring's own PT10S
   # shorthand equivalent "10s", which the binder rejects. Shown here because the shipped
   # configuration is what gets copied; WalletJobsIntegrationTest sets its own durations through

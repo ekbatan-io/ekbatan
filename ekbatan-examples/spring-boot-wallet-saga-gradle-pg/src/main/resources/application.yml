@@ -36,7 +36,7 @@ ekbatan:
                 username: wallet
                 password: wallet
                 maximumPoolSize: 30
-                leakDetectionThreshold: 0
+                leakDetectionThreshold: PT0S
   # The whole saga choreography depends on the local-event-handler running — every step except
   # the first is triggered by an in-process event handler picking up the previous step's event
   # and invoking the next action.
