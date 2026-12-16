@@ -480,7 +480,9 @@ jobs:
           java -version
           native-image --version
 
-      # The same family cache as the JVM jobs use.
+      # As in the JVM jobs, but the native examples keep their own entry per family: they also need the
+      # native build plugin and what it brings, which a JVM example never fetches. When their entry is
+      # missing, they start from the JVM examples' entry of the month.
       - name: Name The Dependency Cache
         id: family
         shell: bash
@@ -511,10 +513,12 @@ jobs:
             ~/.m2/repository
             ~/.m2/wrapper
           key: >-
-            heavy-examples-${{ steps.family.outputs.name }}-${{ steps.family.outputs.month }}-${{
+            heavy-examples-${{ steps.family.outputs.name }}-native-${{ steps.family.outputs.month }}-${{
             hashFiles('**/*.gradle*', '**/gradle.properties', '**/gradle-wrapper.properties',
             '**/*.versions.toml', '**/pom.xml', '**/maven-wrapper.properties') }}
-          restore-keys: heavy-examples-${{ steps.family.outputs.name }}-${{ steps.family.outputs.month }}-
+          restore-keys: |
+            heavy-examples-${{ steps.family.outputs.name }}-native-${{ steps.family.outputs.month }}-
+            heavy-examples-${{ steps.family.outputs.name }}-${{ steps.family.outputs.month }}-
 
       - name: Download Ekbatan
         uses: actions/download-artifact@v8
