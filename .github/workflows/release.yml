@@ -64,6 +64,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic # open source; the default cache is closed-source, under Gradle's terms of use
+          cache-read-only: true # CI on main writes this cache (see heavy-verification.yml)
 
       - name: clean build
         run: ./gradlew clean build --stacktrace
