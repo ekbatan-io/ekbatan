@@ -13,6 +13,13 @@ on:
         description: "Existing tag to re-release (e.g. v1.0.0-RC1)."
         required: true
 
+env:
+  # The build runs the integration tests. Testcontainers puts this in front of every Docker Hub
+  # image name, so postgres:17 comes from mirror.gcr.io/postgres:17: Google's public copy of Docker
+  # Hub, which needs no login. Docker Hub limits how often GitHub's runners may pull, and on
+  # 2026-12-16 it turned them away altogether (https://github.com/actions/runner-images/issues/15549).
+  TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: mirror.gcr.io/
+
 jobs:
   release:
     name: Release to Maven Central + GitHub Releases
@@ -65,6 +72,13 @@ jobs:
         with:
           cache-provider: basic # open source; the default cache is closed-source, under Gradle's terms of use
           cache-read-only: true # CI on main writes this cache (see heavy-verification.yml)
+
+      # Libraries and plugins come from Google's copy of Maven Central first, and from Maven Central
+      # only when the copy doesn't have them; see the comment in the file. Publishing is not affected.
+      - name: Ask Google's copy of Maven Central first
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cp .github/google-maven-central/google-maven-central.init.gradle.kts ~/.gradle/init.d/
 
       - name: clean build
         run: ./gradlew clean build --stacktrace

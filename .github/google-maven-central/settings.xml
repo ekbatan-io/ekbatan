@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Used by .github/workflows/heavy-verification.yml, which copies it to ~/.m2/settings.xml on GitHub's
+  runners before the Maven examples run. Maven then asks Google's copy of Maven Central for a library
+  or plugin before it asks Maven Central itself. Maven Central answers "429 Too Many Requests" when
+  GitHub's runners ask it too often; Google's copy has the same files. When the copy doesn't have
+  something (a release from the last few hours, say), Maven goes on to Maven Central as before.
+
+  Ekbatan still comes from this commit: Maven looks in its local repository before any other, and the
+  workflow puts Ekbatan there.
+-->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.2.0 https://maven.apache.org/xsd/settings-1.2.0.xsd">
+  <profiles>
+    <profile>
+      <id>google-maven-central</id>
+      <repositories>
+        <repository>
+          <id>google-maven-central</id>
+          <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+          <releases><enabled>true</enabled></releases>
+          <snapshots><enabled>false</enabled></snapshots>
+        </repository>
+      </repositories>
+      <pluginRepositories>
+        <pluginRepository>
+          <id>google-maven-central</id>
+          <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+          <releases><enabled>true</enabled></releases>
+          <snapshots><enabled>false</enabled></snapshots>
+        </pluginRepository>
+      </pluginRepositories>
+    </profile>
+  </profiles>
+  <activeProfiles>
+    <activeProfile>google-maven-central</activeProfile>
+  </activeProfiles>
+</settings>

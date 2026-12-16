@@ -28,11 +28,19 @@ env:
   # containers. Avoid failing heavy verification before tests start if Docker Hub
   # cannot serve the optional Testcontainers Ryuk reaper image.
   TESTCONTAINERS_RYUK_DISABLED: "true"
+  # Testcontainers puts this in front of every Docker Hub image name, so postgres:17 comes from
+  # mirror.gcr.io/postgres:17: Google's public copy of Docker Hub, which needs no login. Docker Hub
+  # limits how often GitHub's runners may pull, and on 2026-12-16 it turned them away altogether
+  # (https://github.com/actions/runner-images/issues/15549). The database the examples' jOOQ plugin
+  # starts comes through Testcontainers too.
+  TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: mirror.gcr.io/
   # Maven Central answers "429 Too Many Requests" when it gets too many requests from GitHub's
   # runners. Gradle and Maven try again, but only for seconds: Gradle 3 times, 1 s and 2 s apart,
   # and then it stops using the repository for the rest of the build; Maven 4 times, 5, 10 and
   # 15 s apart. Here each keeps trying for about 4 minutes: Gradle 8 times, waiting 2 s and then
-  # twice as long each time; Maven 8 more times, waiting 7 s and then 7 s longer each time.
+  # twice as long each time; Maven 8 more times, waiting 7 s and then 7 s longer each time. Most
+  # files come from Google's copy of Maven Central now (the "Ask Google's Copy Of Maven Central
+  # First" steps); this is for the rest.
   GRADLE_OPTS: >-
     -Dorg.gradle.internal.repository.max.tentatives=8
     -Dorg.gradle.internal.repository.initial.backoff=2000
@@ -115,6 +123,14 @@ jobs:
           # with every dependency in it; when this job finished first, it wrote one with almost none.
           cache-read-only: true
 
+      # Libraries and plugins come from Google's copy of Maven Central first, and from Maven Central
+      # only when the copy doesn't have them; see the comment in the file.
+      - name: Ask Google's Copy Of Maven Central First
+        shell: bash
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cp .github/google-maven-central/google-maven-central.init.gradle.kts ~/.gradle/init.d/
+
       - name: List modules
         id: list
         shell: bash
@@ -158,6 +174,13 @@ jobs:
         with:
           cache-provider: basic # open source; the default cache is closed-source, under Gradle's terms of use
           cache-read-only: true # CI on main writes this cache, as in Enumerate Native Test Modules
+
+      # As in Enumerate Native Test Modules.
+      - name: Ask Google's Copy Of Maven Central First
+        shell: bash
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cp .github/google-maven-central/google-maven-central.init.gradle.kts ~/.gradle/init.d/
 
       - name: Verify GraalVM
         shell: bash
@@ -211,6 +234,13 @@ jobs:
         with:
           cache-provider: basic # open source; the default cache is closed-source, under Gradle's terms of use
           cache-read-only: true # CI on main writes this cache, as in Enumerate Native Test Modules
+
+      # As in Enumerate Native Test Modules.
+      - name: Ask Google's Copy Of Maven Central First
+        shell: bash
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cp .github/google-maven-central/google-maven-central.init.gradle.kts ~/.gradle/init.d/
 
       # An example on another version would quietly fetch that version from Maven Central and test
       # it instead of this commit.
@@ -311,6 +341,17 @@ jobs:
         with:
           cache-provider: basic # open source; the default cache is closed-source, under Gradle's terms of use
           cache-disabled: true # this job's dependencies are in the family cache below
+
+      # Libraries and plugins come from Google's copy of Maven Central first, and from Maven Central
+      # only when the copy doesn't have them; see the comments in the two files. Ekbatan still comes
+      # from this commit: Gradle looks in mavenLocal() before the copy, and Maven looks in its local
+      # repository before any other.
+      - name: Ask Google's Copy Of Maven Central First
+        shell: bash
+        run: |
+          mkdir -p ~/.gradle/init.d ~/.m2
+          cp .github/google-maven-central/google-maven-central.init.gradle.kts ~/.gradle/init.d/
+          cp .github/google-maven-central/settings.xml ~/.m2/settings.xml
 
       # Each example keeps its own cache entry, so once it has one, a run fetches nothing from Maven
       # Central. A new entry starts from the example's last one this month, or else from another
@@ -477,6 +518,14 @@ jobs:
         with:
           cache-provider: basic # open source; the default cache is closed-source, under Gradle's terms of use
           cache-disabled: true # this job's dependencies are in the family cache below
+
+      # As in the JVM jobs.
+      - name: Ask Google's Copy Of Maven Central First
+        shell: bash
+        run: |
+          mkdir -p ~/.gradle/init.d ~/.m2
+          cp .github/google-maven-central/google-maven-central.init.gradle.kts ~/.gradle/init.d/
+          cp .github/google-maven-central/settings.xml ~/.m2/settings.xml
 
       - name: Verify GraalVM
         shell: bash
