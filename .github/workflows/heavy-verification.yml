@@ -312,12 +312,13 @@ jobs:
           cache-provider: basic # open source; the default cache is closed-source, under Gradle's terms of use
           cache-disabled: true # this job's dependencies are in the family cache below
 
-      # The examples of one framework and build tool need nearly the same dependencies, so they share
-      # a cache: spring-boot-gradle, quarkus-maven and so on, read from the project's name. Before,
-      # every job shared setup-java's one Maven cache and setup-gradle's one Gradle cache, so the job
-      # that finished first decided what all the others got, and they fetched the rest from Maven
-      # Central. The month is in the key so the cache starts again each month rather than keep every
-      # version it ever held; within a month a changed build file starts from the last entry.
+      # Each example keeps its own cache entry, so once it has one, a run fetches nothing from Maven
+      # Central. A new entry starts from the example's last one this month, or else from another
+      # example of the same framework and build tool (spring-boot-gradle, quarkus-maven and so on, read
+      # from the project's name), which needs nearly the same dependencies. Before, every job shared
+      # setup-java's one Maven cache and setup-gradle's one Gradle cache, so the job that finished first
+      # decided what all the others got, and they fetched the rest from Maven Central. The month is in
+      # the key so the cache starts again each month rather than keep every version it ever held.
       - name: Name The Dependency Cache
         id: family
         shell: bash
@@ -349,9 +350,12 @@ jobs:
             ~/.m2/wrapper
           key: >-
             heavy-examples-${{ steps.family.outputs.name }}-${{ steps.family.outputs.month }}-${{
+            matrix.project }}-${{
             hashFiles('**/*.gradle*', '**/gradle.properties', '**/gradle-wrapper.properties',
             '**/*.versions.toml', '**/pom.xml', '**/maven-wrapper.properties') }}
-          restore-keys: heavy-examples-${{ steps.family.outputs.name }}-${{ steps.family.outputs.month }}-
+          restore-keys: |
+            heavy-examples-${{ steps.family.outputs.name }}-${{ steps.family.outputs.month }}-${{ matrix.project }}-
+            heavy-examples-${{ steps.family.outputs.name }}-${{ steps.family.outputs.month }}-
 
       - name: Download Ekbatan
         uses: actions/download-artifact@v8
@@ -480,9 +484,9 @@ jobs:
           java -version
           native-image --version
 
-      # As in the JVM jobs, but the native examples keep their own entry per family: they also need the
-      # native build plugin and what it brings, which a JVM example never fetches. When their entry is
-      # missing, they start from the JVM examples' entry of the month.
+      # As in the JVM jobs. A native example's entry also holds the native build plugin and what it
+      # brings, which a JVM example never fetches; a new one starts from the example's last entry this
+      # month, another native example of the family, or else the JVM examples of the family.
       - name: Name The Dependency Cache
         id: family
         shell: bash
@@ -514,9 +518,11 @@ jobs:
             ~/.m2/wrapper
           key: >-
             heavy-examples-${{ steps.family.outputs.name }}-native-${{ steps.family.outputs.month }}-${{
+            matrix.project }}-${{
             hashFiles('**/*.gradle*', '**/gradle.properties', '**/gradle-wrapper.properties',
             '**/*.versions.toml', '**/pom.xml', '**/maven-wrapper.properties') }}
           restore-keys: |
+            heavy-examples-${{ steps.family.outputs.name }}-native-${{ steps.family.outputs.month }}-${{ matrix.project }}-
             heavy-examples-${{ steps.family.outputs.name }}-native-${{ steps.family.outputs.month }}-
             heavy-examples-${{ steps.family.outputs.name }}-${{ steps.family.outputs.month }}-
 
