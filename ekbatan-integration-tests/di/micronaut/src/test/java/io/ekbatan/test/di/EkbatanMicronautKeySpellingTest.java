@@ -246,6 +246,87 @@ class EkbatanMicronautKeySpellingTest {
         });
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"poolTimeout", "pool-timeout", "pool_timeout"})
+    void the_pool_timeout_in_a_real_application_yml_reads_in_every_spelling(String key, @TempDir Path dir)
+            throws IOException {
+        // GIVEN
+        var yaml = withPrimarySetting(key + ": PT5S");
+
+        withApplicationYml(dir, yaml, env -> {
+            // WHEN
+            var primary = new EkbatanCoreConfiguration()
+                    .ekbatanShardingConfig(env)
+                    .groups
+                    .get(0)
+                    .members
+                    .get(0)
+                    .primaryConfig();
+
+            // THEN - held as the milliseconds the pool takes
+            assertThat(primary.poolTimeout).isEqualTo(5_000L);
+        });
+    }
+
+    @Test
+    void a_real_application_yml_without_a_pool_timeout_gets_30_seconds(@TempDir Path dir) throws IOException {
+        withApplicationYml(dir, withPrimarySetting("username: app"), env -> assertThat(new EkbatanCoreConfiguration()
+                        .ekbatanShardingConfig(env)
+                        .groups
+                        .get(0)
+                        .members
+                        .get(0)
+                        .primaryConfig()
+                        .poolTimeout)
+                .isEqualTo(30_000L));
+    }
+
+    @Test
+    void a_bare_pool_timeout_in_a_real_application_yml_is_refused_without_an_old_unit(@TempDir Path dir)
+            throws IOException {
+        // GIVEN - a number, which YAML reads as a number; this setting never took one
+        withApplicationYml(dir, withPrimarySetting("pool-timeout: 30000"), env -> {
+            // WHEN / THEN
+            assertThatThrownBy(() -> new EkbatanCoreConfiguration().ekbatanShardingConfig(env))
+                    .rootCause()
+                    .hasMessage("poolTimeout must be an ISO-8601 duration such as PT30S; a bare number is refused");
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"connectionTimeout", "connection-timeout", "connection_timeout"})
+    void hikaris_name_in_a_real_application_yml_is_refused_with_a_pointer(String key, @TempDir Path dir)
+            throws IOException {
+        // GIVEN - HikariCP's name for the pool timeout
+        withApplicationYml(dir, withPrimarySetting(key + ": PT5S"), env -> {
+            // WHEN / THEN - refused, never dropped without a word
+            assertThatThrownBy(() -> new EkbatanCoreConfiguration().ekbatanShardingConfig(env))
+                    .rootCause()
+                    .hasMessage("connectionTimeout is HikariCP's name for this setting; write poolTimeout"
+                            + " (pool-timeout) instead");
+        });
+    }
+
+    /** A one-shard {@code application.yml} whose primary config also holds {@code setting}. */
+    private static String withPrimarySetting(String setting) {
+        return """
+                ekbatan:
+                  sharding:
+                    defaultShard:
+                      group: 0
+                      member: 0
+                    groups:
+                      - group: 0
+                        name: default
+                        members:
+                          - member: 0
+                            configs:
+                              primaryConfig:
+                                jdbcUrl: jdbc:postgresql://h/db
+                                %s
+                """.formatted(setting);
+    }
+
     /**
      * Runs {@code body} against a Micronaut {@link Environment} that read {@code yaml} as its
      * {@code application.yml} from {@code dir}, without starting the bean container.

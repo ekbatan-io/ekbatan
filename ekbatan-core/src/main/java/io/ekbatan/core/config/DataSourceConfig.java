@@ -64,6 +64,15 @@ public final class DataSourceConfig {
     public final Optional<Long> idleTimeout;
 
     /**
+     * Pool timeout in milliseconds: how long a caller waits for a connection from the pool before
+     * it fails. This is HikariCP's {@code connectionTimeout}, named as in Ekbatan's other ports.
+     * Left out, it is 30 seconds: Ekbatan's own default, always handed to HikariCP rather than left
+     * to HikariCP's. At least 250 ms, HikariCP's floor. Configuration writes it as an ISO-8601
+     * duration ({@code PT30S}); a bare number is refused there, and so is HikariCP's name for it.
+     */
+    public final long poolTimeout;
+
+    /**
      * Optional leak-detection threshold in milliseconds; logs a warning when a held connection
      * exceeds it. Configuration writes it as an ISO-8601 duration ({@code PT1M}, or {@code PT0S}
      * for off); a bare number is refused there.
@@ -99,6 +108,12 @@ public final class DataSourceConfig {
         this.minimumIdle = builder.minimumIdle;
         builder.idleTimeout.ifPresent(value -> Validate.isTrue(value >= 0, "idleTimeout cannot be negative"));
         this.idleTimeout = builder.idleTimeout;
+        // Both refused here rather than left to HikariCP: it reads 0 as "wait for ever" - not what
+        // a timeout of zero says - and its setConnectionTimeout throws below 250 ms only when the
+        // pool is built, and in its own name, connectionTimeout, not the one configured.
+        Validate.isTrue(builder.poolTimeout > 0, "poolTimeout must be more than zero (left out, it is 30 seconds)");
+        Validate.isTrue(builder.poolTimeout >= 250, "poolTimeout must be at least 250 ms (PT0.25S), HikariCP's floor");
+        this.poolTimeout = builder.poolTimeout;
         // Zero is Hikari's own way of saying "off" and stays valid. Anything between 1 and 1999 is
         // not: Hikari logs "leakDetectionThreshold is less than 2000ms ... disabling it" and turns
         // the feature off, so the operator who asked for leak detection does not get it and only a
@@ -158,6 +173,9 @@ public final class DataSourceConfig {
     @JsonPOJOBuilder(withPrefix = "")
     public static final class Builder {
 
+        /** Ekbatan's own pool timeout, 30 seconds: what a configuration that leaves it out gets. */
+        private static final long DEFAULT_POOL_TIMEOUT = 30_000;
+
         private String jdbcUrl;
         private String username;
         private String password;
@@ -166,6 +184,7 @@ public final class DataSourceConfig {
         private int maximumPoolSize = 10;
         private Optional<Integer> minimumIdle = Optional.empty();
         private Optional<Long> idleTimeout = Optional.empty();
+        private long poolTimeout = DEFAULT_POOL_TIMEOUT;
         private Optional<Long> leakDetectionThreshold = Optional.empty();
 
         private Builder() {}
@@ -317,6 +336,47 @@ public final class DataSourceConfig {
         private Builder idleTimeout(String idleTimeout) {
             this.idleTimeout = ConfigDurations.parseMillis("idleTimeout", "PT10M", idleTimeout);
             return this;
+        }
+
+        /**
+         * Sets how long a caller waits for a connection from the pool before it fails, in
+         * milliseconds - HikariCP's {@code connectionTimeout}. Left unset, it is 30 seconds,
+         * Ekbatan's own default.
+         *
+         * <p>It must be at least {@code 250}: HikariCP refuses anything shorter, and would read
+         * {@code 0} as waiting for ever.
+         *
+         * @param poolTimeout the pool timeout in milliseconds; at least {@code 250}.
+         * @return this builder, for chaining.
+         */
+        public Builder poolTimeout(long poolTimeout) {
+            this.poolTimeout = poolTimeout;
+            return this;
+        }
+
+        /**
+         * Configuration's way in for {@code poolTimeout}: an ISO-8601 duration such as {@code PT30S},
+         * held as the milliseconds {@link #poolTimeout(long)} takes; a blank value leaves the
+         * default. Refuses what {@link #idleTimeout(String)} refuses; a bare number's message gives
+         * no old unit, since this setting never took one.
+         */
+        @JsonProperty
+        private Builder poolTimeout(String poolTimeout) {
+            this.poolTimeout = ConfigDurations.parseNewMillis("poolTimeout", "PT30S", poolTimeout)
+                    .orElse(DEFAULT_POOL_TIMEOUT);
+            return this;
+        }
+
+        /**
+         * HikariCP's name for {@code poolTimeout}, refused with a pointer to Ekbatan's: unknown,
+         * it would get a reader's bare "unrecognized field" error, or be dropped without a word by
+         * a reader that ignores unknown fields - Jackson 3's default. Any value is refused, a
+         * blank one too: the name is what is wrong.
+         */
+        @JsonProperty("connectionTimeout")
+        private Builder connectionTimeout(Object connectionTimeout) {
+            throw new IllegalArgumentException(
+                    "connectionTimeout is HikariCP's name for this setting; write poolTimeout (pool-timeout) instead");
         }
 
         /**

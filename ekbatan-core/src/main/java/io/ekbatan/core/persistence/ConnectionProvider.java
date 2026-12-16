@@ -15,8 +15,8 @@ import javax.sql.DataSource;
  * lifecycle is centralised here.
  *
  * <p>Construct via {@link #hikariConnectionProvider(DataSourceConfig)} - the canonical
- * factory wires {@code jdbcUrl}, {@code username}, {@code password}, pool sizes, and leak-
- * detection threshold straight from a {@link DataSourceConfig}. The constructor is private,
+ * factory wires {@code jdbcUrl}, {@code username}, {@code password}, pool sizes, the idle and pool
+ * timeouts, and leak-detection threshold straight from a {@link DataSourceConfig}. The constructor is private,
  * so the factory method is the only public construction path; the pool implementation is
  * HikariCP and not pluggable from outside this class. The public {@link #getDataSource()}
  * accessor returns {@link DataSource} (the JDBC standard interface) so {@code HikariDataSource}
@@ -126,6 +126,9 @@ public class ConnectionProvider implements AutoCloseable {
         hikari.setInitializationFailTimeout(-1);
         cfg.minimumIdle.ifPresent(hikari::setMinimumIdle);
         cfg.idleTimeout.ifPresent(hikari::setIdleTimeout);
+        // Always set, Ekbatan's own 30 seconds included: HikariCP's default can be changed from
+        // outside (a hikaricp.configurationFile system property), Ekbatan's documented one cannot.
+        hikari.setConnectionTimeout(cfg.poolTimeout);
         cfg.leakDetectionThreshold.ifPresent(hikari::setLeakDetectionThreshold);
         return new ConnectionProvider(new HikariDataSource(hikari));
     }

@@ -119,4 +119,25 @@ class ConfigDurationsTest {
                 .hasMessage("idleTimeout is too long to hold in milliseconds, but was "
                         + Duration.ofSeconds(10_000_000_000_000_000L));
     }
+
+    // ----- a setting that never took a bare number: nothing it "used to mean" -----
+
+    @ParameterizedTest
+    @ValueSource(strings = {"30000", "30", "0", "-5", "1.5"})
+    void new_millis_refuses_a_bare_number_without_an_old_meaning(String written) {
+        assertThatThrownBy(() -> ConfigDurations.parseNewMillis("poolTimeout", "PT30S", written))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("poolTimeout must be an ISO-8601 duration such as PT30S; a bare number is refused");
+    }
+
+    @Test
+    void new_millis_reads_and_refuses_everything_else_as_millis_does() {
+        assertThat(ConfigDurations.parseNewMillis("poolTimeout", "PT30S", " PT5S "))
+                .contains(5_000L);
+        assertThat(ConfigDurations.parseNewMillis("poolTimeout", "PT30S", " ")).isEmpty();
+        assertThatThrownBy(() -> ConfigDurations.parseNewMillis("poolTimeout", "PT30S", "5s"))
+                .hasMessage("poolTimeout must be an ISO-8601 duration such as PT30S, but was '5s'");
+        assertThatThrownBy(() -> ConfigDurations.parseNewMillis("poolTimeout", "PT30S", "PT0.0005S"))
+                .hasMessage("poolTimeout must be a whole number of milliseconds, but was PT0.0005S");
+    }
 }

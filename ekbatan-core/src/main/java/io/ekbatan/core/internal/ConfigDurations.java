@@ -42,6 +42,15 @@ public final class ConfigDurations {
      * @throws IllegalArgumentException if the value is not an ISO-8601 duration.
      */
     public static Optional<Duration> parse(String setting, String example, ChronoUnit bareNumberUnit, String text) {
+        return read(setting, example, Optional.of(bareNumberUnit), text);
+    }
+
+    /**
+     * @param bareNumberUnit what a bare number used to mean for this setting; empty for a setting
+     *     that never took one, whose message then gives no old meaning.
+     */
+    private static Optional<Duration> read(
+            String setting, String example, Optional<ChronoUnit> bareNumberUnit, String text) {
         if (text == null || text.isBlank()) {
             return Optional.empty();
         }
@@ -50,8 +59,11 @@ public final class ConfigDurations {
         var value = text.strip();
         if (BARE_NUMBER.matcher(value).matches()) {
             throw new IllegalArgumentException(setting + " must be an ISO-8601 duration such as " + example
-                    + "; a bare number is refused (it used to mean " + unitName(bareNumberUnit) + ": "
-                    + oldMeaning(value, example, bareNumberUnit) + ")");
+                    + "; a bare number is refused"
+                    + bareNumberUnit
+                            .map(unit -> " (it used to mean " + unitName(unit) + ": " + oldMeaning(value, example, unit)
+                                    + ")")
+                            .orElse(""));
         }
         try {
             return Optional.of(Duration.parse(value));
@@ -74,18 +86,35 @@ public final class ConfigDurations {
      *     number of milliseconds.
      */
     public static Optional<Long> parseMillis(String setting, String example, String text) {
-        return parse(setting, example, ChronoUnit.MILLIS, text).map(duration -> {
-            if (duration.getNano() % 1_000_000 != 0) {
-                throw new IllegalArgumentException(
-                        setting + " must be a whole number of milliseconds, but was " + duration);
-            }
-            try {
-                return duration.toMillis();
-            } catch (ArithmeticException e) {
-                throw new IllegalArgumentException(
-                        setting + " is too long to hold in milliseconds, but was " + duration);
-            }
-        });
+        return read(setting, example, Optional.of(ChronoUnit.MILLIS), text).map(duration -> millis(setting, duration));
+    }
+
+    /**
+     * Reads a setting held as whole milliseconds, as {@link #parseMillis} does, for a setting that
+     * came after every duration became ISO-8601 and so never took a bare number: one is refused
+     * without an old meaning to convert from, which would be made up.
+     *
+     * @param setting the setting's name, as the message should show it.
+     * @param example a typical value in ISO-8601, shown in the message.
+     * @param text the value as written; {@code null} or blank means not set.
+     * @return the milliseconds, or empty when not set.
+     * @throws IllegalArgumentException if the value is not an ISO-8601 duration, or is not a whole
+     *     number of milliseconds.
+     */
+    public static Optional<Long> parseNewMillis(String setting, String example, String text) {
+        return read(setting, example, Optional.empty(), text).map(duration -> millis(setting, duration));
+    }
+
+    private static long millis(String setting, Duration duration) {
+        if (duration.getNano() % 1_000_000 != 0) {
+            throw new IllegalArgumentException(
+                    setting + " must be a whole number of milliseconds, but was " + duration);
+        }
+        try {
+            return duration.toMillis();
+        } catch (ArithmeticException e) {
+            throw new IllegalArgumentException(setting + " is too long to hold in milliseconds, but was " + duration);
+        }
     }
 
     /** {@code "600000 is PT10M"}: the number as written when it is a whole one, else the example. */

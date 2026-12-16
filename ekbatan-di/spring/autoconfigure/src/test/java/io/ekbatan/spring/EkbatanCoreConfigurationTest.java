@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 
 import io.ekbatan.core.action.ActionExecutor;
 import io.ekbatan.core.action.ActionRegistry;
+import io.ekbatan.core.config.DataSourceConfig;
 import io.ekbatan.core.config.ShardingConfig;
 import io.ekbatan.core.repository.RepositoryRegistry;
 import io.ekbatan.core.shard.DatabaseRegistry;
@@ -25,6 +26,7 @@ import org.springframework.boot.autoconfigure.AutoConfigurationPackages;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.MapPropertySource;
@@ -520,6 +522,63 @@ class EkbatanCoreConfigurationTest {
                                             + " milliseconds: 600000 is PT10M)");
                         });
             }
+        }
+
+        @Test
+        void the_pool_timeout_reads_iso_8601_in_either_spelling_and_is_30_seconds_when_left_out() {
+            for (var key : java.util.List.of("poolTimeout", "pool-timeout")) {
+                contextRunner
+                        .withPropertyValues(MINIMAL)
+                        .withPropertyValues(PRIMARY + key + "=PT5S")
+                        .run(ctx -> {
+                            assertThat(ctx).hasNotFailed();
+                            assertThat(primaryOf(ctx).poolTimeout).as(key).isEqualTo(5_000L);
+                        });
+            }
+            contextRunner.withPropertyValues(MINIMAL).run(ctx -> {
+                assertThat(ctx).hasNotFailed();
+                assertThat(primaryOf(ctx).poolTimeout).isEqualTo(30_000L);
+            });
+        }
+
+        @Test
+        void a_bare_pool_timeout_fails_startup_without_an_old_unit() {
+            // it never took a bare number, so there is no old meaning to give
+            contextRunner
+                    .withPropertyValues(MINIMAL)
+                    .withPropertyValues(PRIMARY + "pool-timeout=30000")
+                    .run(ctx -> {
+                        assertThat(ctx).hasFailed();
+                        assertThat(ctx.getStartupFailure())
+                                .rootCause()
+                                .hasMessage(
+                                        "poolTimeout must be an ISO-8601 duration such as PT30S; a bare number is refused");
+                    });
+        }
+
+        @Test
+        void hikaris_connection_timeout_fails_startup_with_a_pointer_to_the_pool_timeout() {
+            for (var key : java.util.List.of("connectionTimeout", "connection-timeout")) {
+                contextRunner
+                        .withPropertyValues(MINIMAL)
+                        .withPropertyValues(PRIMARY + key + "=PT5S")
+                        .run(ctx -> {
+                            assertThat(ctx).as(key).hasFailed();
+                            assertThat(ctx.getStartupFailure())
+                                    .rootCause()
+                                    .hasMessage("connectionTimeout is HikariCP's name for this setting; write"
+                                            + " poolTimeout (pool-timeout) instead");
+                        });
+            }
+        }
+
+        private static DataSourceConfig primaryOf(ApplicationContext ctx) {
+            return ctx.getBean(ShardingConfig.class)
+                    .groups
+                    .get(0)
+                    .members
+                    .get(0)
+                    .primaryConfig();
         }
 
         @Test

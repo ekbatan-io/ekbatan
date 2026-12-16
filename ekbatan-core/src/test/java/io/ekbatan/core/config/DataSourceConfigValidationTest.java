@@ -59,6 +59,39 @@ class DataSourceConfigValidationTest {
                 .hasMessageContaining("idleTimeout");
     }
 
+    // ----- pool timeout: HikariCP reads 0 as "wait for ever" and throws below 250 ms -----
+
+    @ParameterizedTest
+    @ValueSource(longs = {0, -1, -30_000})
+    void should_reject_a_pool_timeout_that_is_not_more_than_zero(long poolTimeout) {
+        assertThatThrownBy(() -> valid().poolTimeout(poolTimeout).build())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("poolTimeout must be more than zero (left out, it is 30 seconds)");
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {1, 100, 249})
+    void should_reject_a_pool_timeout_below_hikaris_floor(long poolTimeout) {
+        // HikariCP's setConnectionTimeout throws for these, but only when the pool is built
+        assertThatThrownBy(() -> valid().poolTimeout(poolTimeout).build())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("poolTimeout must be at least 250 ms (PT0.25S), HikariCP's floor");
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {250, 1_000, 30_000})
+    void should_accept_a_pool_timeout_from_hikaris_floor_up(long poolTimeout) {
+        var config = valid().poolTimeout(poolTimeout).build();
+
+        assertThat(config.poolTimeout).isEqualTo(poolTimeout);
+    }
+
+    @Test
+    void a_pool_timeout_left_out_is_ekbatans_own_30_seconds() {
+        // not HikariCP's default, which a hikaricp.configurationFile system property can change
+        assertThat(valid().build().poolTimeout).isEqualTo(30_000L);
+    }
+
     // ----- leak detection: 0 is how you switch it off, and that has to keep working -----
 
     @Test
@@ -120,6 +153,7 @@ class DataSourceConfigValidationTest {
         assertThat(config.maximumPoolSize).isEqualTo(10);
         assertThat(config.minimumIdle).isEmpty();
         assertThat(config.idleTimeout).isEmpty();
+        assertThat(config.poolTimeout).isEqualTo(30_000L);
         assertThat(config.leakDetectionThreshold).isEmpty();
     }
 }

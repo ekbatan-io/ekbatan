@@ -786,5 +786,52 @@ class EkbatanCoreConfigurationTest {
             assertThat(new EkbatanCoreConfiguration().ekbatanLocalEventHandlerConfig().handlingRetentionWindow)
                     .contains(java.time.Duration.ofDays(7));
         }
+
+        @Test
+        void the_pool_timeout_reads_iso_8601_in_either_spelling_and_is_30_seconds_when_left_out() {
+            for (var key : java.util.List.of("poolTimeout", "pool-timeout")) {
+                var p = minimalCamelCase();
+                p.put("ekbatan.sharding.groups[0].members[0].configs.primaryConfig." + key, "PT5S");
+                registerConfig(p);
+
+                assertThat(bind().groups.get(0).members.get(0).primaryConfig().poolTimeout)
+                        .as(key)
+                        .isEqualTo(5_000L);
+            }
+            registerConfig(minimalCamelCase());
+            assertThat(bind().groups.get(0).members.get(0).primaryConfig().poolTimeout)
+                    .isEqualTo(30_000L);
+        }
+
+        @Test
+        void a_bare_pool_timeout_is_refused_without_an_old_unit() {
+            // it never took a bare number, so there is no old meaning to give
+            var p = minimalCamelCase();
+            p.put("ekbatan.sharding.groups[0].members[0].configs.primaryConfig.pool-timeout", "30000");
+            registerConfig(p);
+
+            assertThatThrownBy(EkbatanCoreConfigurationTest::bind)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("Failed to bind 'ekbatan.sharding'")
+                    .rootCause()
+                    .hasMessage("poolTimeout must be an ISO-8601 duration such as PT30S; a bare number is refused");
+        }
+
+        @Test
+        void hikaris_connection_timeout_is_refused_with_a_pointer_to_the_pool_timeout() {
+            for (var key : java.util.List.of("connectionTimeout", "connection-timeout")) {
+                var p = minimalCamelCase();
+                p.put("ekbatan.sharding.groups[0].members[0].configs.primaryConfig." + key, "PT5S");
+                registerConfig(p);
+
+                assertThatThrownBy(EkbatanCoreConfigurationTest::bind)
+                        .as(key)
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessageContaining("Failed to bind 'ekbatan.sharding'")
+                        .rootCause()
+                        .hasMessage("connectionTimeout is HikariCP's name for this setting; write poolTimeout"
+                                + " (pool-timeout) instead");
+            }
+        }
     }
 }

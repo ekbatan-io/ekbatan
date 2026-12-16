@@ -15,7 +15,7 @@ import tools.jackson.dataformat.javaprop.JavaPropsMapper;
 import tools.jackson.dataformat.yaml.YAMLMapper;
 
 /**
- * The two pool timeouts read from configuration: written as ISO-8601 durations, held as the
+ * The pool's three timeouts read from configuration: written as ISO-8601 durations, held as the
  * milliseconds the builder takes. Bound through the mapper every DI integration uses, where each
  * value arrives as text, and through a plain {@link YAMLMapper}, where a number arrives as a number.
  */
@@ -76,12 +76,26 @@ class DataSourceConfigDurationBindingTest {
                 .contains(millis);
     }
 
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {"PT30S | 30000", "pt5s | 5000", "PT0.25S | 250", "PT1M | 60000", "'  PT1S ' | 1000"})
+    void pool_timeout_reads_an_iso_duration_as_milliseconds(String written, long millis) {
+        assertThat(bind("poolTimeout", written).poolTimeout).isEqualTo(millis);
+    }
+
     @Test
-    void both_read_from_yaml_too() {
-        var config = bindYaml("idleTimeout: PT10M\nleakDetectionThreshold: PT1M");
+    void all_three_read_from_yaml_too() {
+        var config = bindYaml("idleTimeout: PT10M\npoolTimeout: PT5S\nleakDetectionThreshold: PT1M");
 
         assertThat(config.idleTimeout).contains(600_000L);
+        assertThat(config.poolTimeout).isEqualTo(5_000L);
         assertThat(config.leakDetectionThreshold).contains(60_000L);
+    }
+
+    @Test
+    void a_configuration_without_a_pool_timeout_gets_30_seconds() {
+        assertThat(bindYaml("idleTimeout: PT10M").poolTimeout).isEqualTo(30_000L);
     }
 
     @ParameterizedTest
@@ -103,6 +117,20 @@ class DataSourceConfigDurationBindingTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("idleTimeout must be an ISO-8601 duration such as PT10M; a bare number is refused"
                         + " (it used to mean milliseconds: " + oldMeaning + ")");
+    }
+
+    /** The pool timeout never took a bare number, so there is no old meaning to give. */
+    @ParameterizedTest
+    @ValueSource(strings = {"30000", "30", "0"})
+    void a_bare_pool_timeout_is_refused_without_an_old_meaning(String written) {
+        assertThatThrownBy(() -> bind("poolTimeout", written))
+                .rootCause()
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("poolTimeout must be an ISO-8601 duration such as PT30S; a bare number is refused");
+        assertThatThrownBy(() -> bindYaml("poolTimeout: " + written))
+                .rootCause()
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("poolTimeout must be an ISO-8601 duration such as PT30S; a bare number is refused");
     }
 
     @Test
@@ -148,6 +176,7 @@ class DataSourceConfigDurationBindingTest {
     void a_blank_value_leaves_the_setting_unset(String written) {
         // what an unset environment variable behind a placeholder gives; it used to read as 0
         assertThat(bind("idleTimeout", written).idleTimeout).isEmpty();
+        assertThat(bind("poolTimeout", written).poolTimeout).isEqualTo(30_000L); // its default
         assertThat(bind("leakDetectionThreshold", written).leakDetectionThreshold)
                 .isEmpty();
     }
@@ -161,15 +190,64 @@ class DataSourceConfigDurationBindingTest {
     }
 
     @Test
+    void the_pool_timeout_range_holds_for_configuration_too() {
+        assertThatThrownBy(() -> bind("poolTimeout", "PT0S"))
+                .rootCause()
+                .hasMessage("poolTimeout must be more than zero (left out, it is 30 seconds)");
+        assertThatThrownBy(() -> bind("poolTimeout", "PT0.249S"))
+                .rootCause()
+                .hasMessage("poolTimeout must be at least 250 ms (PT0.25S), HikariCP's floor");
+        assertThat(bind("poolTimeout", "PT0.25S").poolTimeout).isEqualTo(250L);
+    }
+
+    // ----- HikariCP's name for the pool timeout -----
+
+    /** Every value, a blank one too: the name is what is wrong. */
+    @ParameterizedTest
+    @ValueSource(strings = {"PT5S", "30000", ""})
+    void hikaris_name_for_the_pool_timeout_is_refused_with_a_pointer_to_ekbatans(String written) {
+        assertThatThrownBy(() -> bind("connectionTimeout", written))
+                .rootCause()
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(
+                        "connectionTimeout is HikariCP's name for this setting; write poolTimeout (pool-timeout) instead");
+    }
+
+    @Test
+    void hikaris_name_is_refused_even_by_a_reader_that_drops_unknown_fields() {
+        // GIVEN - a reader that ignores what it does not know, as Jackson 3 does unless told not to
+        var lenient = YAMLMapper.builder()
+                .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .build();
+        var yaml = """
+                jdbcUrl: jdbc:postgresql://localhost:5432/db
+                username: app
+                %s: PT5S
+                """;
+
+        // WHEN / THEN - an unknown name goes without a word: the default stays
+        assertThat(lenient.readValue(yaml.formatted("someTimeout"), DataSourceConfig.class).poolTimeout)
+                .isEqualTo(30_000L);
+
+        // AND - HikariCP's does not
+        assertThatThrownBy(() -> lenient.readValue(yaml.formatted("connectionTimeout"), DataSourceConfig.class))
+                .rootCause()
+                .hasMessage(
+                        "connectionTimeout is HikariCP's name for this setting; write poolTimeout (pool-timeout) instead");
+    }
+
+    @Test
     void the_builder_still_takes_milliseconds() {
         var config = DataSourceConfig.Builder.dataSourceConfig()
                 .jdbcUrl("jdbc:postgresql://localhost:5432/db")
                 .username("app")
                 .idleTimeout(600_000)
+                .poolTimeout(5_000)
                 .leakDetectionThreshold(60_000)
                 .build();
 
         assertThat(config.idleTimeout).contains(600_000L);
+        assertThat(config.poolTimeout).isEqualTo(5_000L);
         assertThat(config.leakDetectionThreshold).contains(60_000L);
     }
 }
