@@ -15,8 +15,8 @@ import tools.jackson.dataformat.javaprop.JavaPropsMapper;
 import tools.jackson.dataformat.yaml.YAMLMapper;
 
 /**
- * The pool's three timeouts read from configuration: written as ISO-8601 durations, held as the
- * milliseconds the builder takes. Bound through the mapper every DI integration uses, where each
+ * The pool's durations - its three timeouts and the max lifetime - read from configuration:
+ * written as ISO-8601 durations, held as the milliseconds the builder takes. Bound through the mapper every DI integration uses, where each
  * value arrives as text, and through a plain {@link YAMLMapper}, where a number arrives as a number.
  */
 class DataSourceConfigDurationBindingTest {
@@ -84,18 +84,33 @@ class DataSourceConfigDurationBindingTest {
         assertThat(bind("poolTimeout", written).poolTimeout).isEqualTo(millis);
     }
 
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {"PT30M | 1800000", "pt5m | 300000", "PT30S | 30000", "PT1H | 3600000", "'  PT10M ' | 600000"})
+    void max_lifetime_reads_an_iso_duration_as_milliseconds(String written, long millis) {
+        assertThat(bind("maxLifetime", written).maxLifetime).isEqualTo(millis);
+    }
+
     @Test
-    void all_three_read_from_yaml_too() {
-        var config = bindYaml("idleTimeout: PT10M\npoolTimeout: PT5S\nleakDetectionThreshold: PT1M");
+    void all_four_read_from_yaml_too() {
+        var config =
+                bindYaml("idleTimeout: PT10M\npoolTimeout: PT5S\nmaxLifetime: PT20M\nleakDetectionThreshold: PT1M");
 
         assertThat(config.idleTimeout).contains(600_000L);
         assertThat(config.poolTimeout).isEqualTo(5_000L);
+        assertThat(config.maxLifetime).isEqualTo(1_200_000L);
         assertThat(config.leakDetectionThreshold).contains(60_000L);
     }
 
     @Test
     void a_configuration_without_a_pool_timeout_gets_30_seconds() {
         assertThat(bindYaml("idleTimeout: PT10M").poolTimeout).isEqualTo(30_000L);
+    }
+
+    @Test
+    void a_configuration_without_a_max_lifetime_gets_30_minutes() {
+        assertThat(bindYaml("idleTimeout: PT10M").maxLifetime).isEqualTo(1_800_000L);
     }
 
     @ParameterizedTest
@@ -131,6 +146,20 @@ class DataSourceConfigDurationBindingTest {
                 .rootCause()
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("poolTimeout must be an ISO-8601 duration such as PT30S; a bare number is refused");
+    }
+
+    /** Nor did the max lifetime: there is no old meaning to give either. */
+    @ParameterizedTest
+    @ValueSource(strings = {"1800000", "1800", "0"})
+    void a_bare_max_lifetime_is_refused_without_an_old_meaning(String written) {
+        assertThatThrownBy(() -> bind("maxLifetime", written))
+                .rootCause()
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("maxLifetime must be an ISO-8601 duration such as PT30M; a bare number is refused");
+        assertThatThrownBy(() -> bindYaml("maxLifetime: " + written))
+                .rootCause()
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("maxLifetime must be an ISO-8601 duration such as PT30M; a bare number is refused");
     }
 
     @Test
@@ -177,6 +206,7 @@ class DataSourceConfigDurationBindingTest {
         // what an unset environment variable behind a placeholder gives; it used to read as 0
         assertThat(bind("idleTimeout", written).idleTimeout).isEmpty();
         assertThat(bind("poolTimeout", written).poolTimeout).isEqualTo(30_000L); // its default
+        assertThat(bind("maxLifetime", written).maxLifetime).isEqualTo(1_800_000L); // its default
         assertThat(bind("leakDetectionThreshold", written).leakDetectionThreshold)
                 .isEmpty();
     }
@@ -198,6 +228,24 @@ class DataSourceConfigDurationBindingTest {
                 .rootCause()
                 .hasMessage("poolTimeout must be at least 250 ms (PT0.25S), HikariCP's floor");
         assertThat(bind("poolTimeout", "PT0.25S").poolTimeout).isEqualTo(250L);
+    }
+
+    @Test
+    void the_max_lifetime_range_holds_for_configuration_too() {
+        assertThatThrownBy(() -> bind("maxLifetime", "PT0S"))
+                .rootCause()
+                .hasMessage("maxLifetime must be more than zero (left out, it is 30 minutes); for practically no"
+                        + " limit, write a long duration such as P30D");
+        assertThatThrownBy(() -> bind("maxLifetime", "-PT30M"))
+                .rootCause()
+                .hasMessage("maxLifetime must be more than zero (left out, it is 30 minutes); for practically no"
+                        + " limit, write a long duration such as P30D");
+        assertThatThrownBy(() -> bind("maxLifetime", "PT29.999S"))
+                .rootCause()
+                .hasMessage("maxLifetime must be at least 30 seconds (PT30S); HikariCP replaces anything shorter"
+                        + " with 30 minutes");
+        assertThat(bind("maxLifetime", "PT30S").maxLifetime).isEqualTo(30_000L);
+        assertThat(bind("maxLifetime", "P30D").maxLifetime).isEqualTo(2_592_000_000L);
     }
 
     // ----- HikariCP's name for the pool timeout -----
@@ -243,11 +291,13 @@ class DataSourceConfigDurationBindingTest {
                 .username("app")
                 .idleTimeout(600_000)
                 .poolTimeout(5_000)
+                .maxLifetime(1_200_000)
                 .leakDetectionThreshold(60_000)
                 .build();
 
         assertThat(config.idleTimeout).contains(600_000L);
         assertThat(config.poolTimeout).isEqualTo(5_000L);
+        assertThat(config.maxLifetime).isEqualTo(1_200_000L);
         assertThat(config.leakDetectionThreshold).contains(60_000L);
     }
 }

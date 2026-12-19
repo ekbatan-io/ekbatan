@@ -833,5 +833,49 @@ class EkbatanCoreConfigurationTest {
                                 + " (pool-timeout) instead");
             }
         }
+
+        @Test
+        void the_max_lifetime_reads_iso_8601_in_either_spelling_and_is_30_minutes_when_left_out() {
+            for (var key : java.util.List.of("maxLifetime", "max-lifetime")) {
+                var p = minimalCamelCase();
+                p.put("ekbatan.sharding.groups[0].members[0].configs.primaryConfig." + key, "PT20M");
+                registerConfig(p);
+
+                assertThat(bind().groups.get(0).members.get(0).primaryConfig().maxLifetime)
+                        .as(key)
+                        .isEqualTo(1_200_000L);
+            }
+            registerConfig(minimalCamelCase());
+            assertThat(bind().groups.get(0).members.get(0).primaryConfig().maxLifetime)
+                    .isEqualTo(1_800_000L);
+        }
+
+        @Test
+        void a_bare_max_lifetime_is_refused_without_an_old_unit() {
+            // it never took a bare number, so there is no old meaning to give
+            var p = minimalCamelCase();
+            p.put("ekbatan.sharding.groups[0].members[0].configs.primaryConfig.max-lifetime", "1800000");
+            registerConfig(p);
+
+            assertThatThrownBy(EkbatanCoreConfigurationTest::bind)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("Failed to bind 'ekbatan.sharding'")
+                    .rootCause()
+                    .hasMessage("maxLifetime must be an ISO-8601 duration such as PT30M; a bare number is refused");
+        }
+
+        @Test
+        void a_max_lifetime_under_30_seconds_is_refused_rather_than_turned_into_30_minutes() {
+            var p = minimalCamelCase();
+            p.put("ekbatan.sharding.groups[0].members[0].configs.primaryConfig.max-lifetime", "PT10S");
+            registerConfig(p);
+
+            assertThatThrownBy(EkbatanCoreConfigurationTest::bind)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("Failed to bind 'ekbatan.sharding'")
+                    .rootCause()
+                    .hasMessage("maxLifetime must be at least 30 seconds (PT30S); HikariCP replaces anything"
+                            + " shorter with 30 minutes");
+        }
     }
 }

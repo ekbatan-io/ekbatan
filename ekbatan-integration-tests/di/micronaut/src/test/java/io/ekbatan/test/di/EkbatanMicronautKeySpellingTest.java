@@ -307,6 +307,53 @@ class EkbatanMicronautKeySpellingTest {
         });
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"maxLifetime", "max-lifetime", "max_lifetime"})
+    void the_max_lifetime_in_a_real_application_yml_reads_in_every_spelling(String key, @TempDir Path dir)
+            throws IOException {
+        // GIVEN
+        var yaml = withPrimarySetting(key + ": PT20M");
+
+        withApplicationYml(dir, yaml, env -> {
+            // WHEN
+            var primary = new EkbatanCoreConfiguration()
+                    .ekbatanShardingConfig(env)
+                    .groups
+                    .get(0)
+                    .members
+                    .get(0)
+                    .primaryConfig();
+
+            // THEN - held as the milliseconds the pool takes
+            assertThat(primary.maxLifetime).isEqualTo(1_200_000L);
+        });
+    }
+
+    @Test
+    void a_real_application_yml_without_a_max_lifetime_gets_30_minutes(@TempDir Path dir) throws IOException {
+        withApplicationYml(dir, withPrimarySetting("username: app"), env -> assertThat(new EkbatanCoreConfiguration()
+                        .ekbatanShardingConfig(env)
+                        .groups
+                        .get(0)
+                        .members
+                        .get(0)
+                        .primaryConfig()
+                        .maxLifetime)
+                .isEqualTo(1_800_000L));
+    }
+
+    @Test
+    void a_bare_max_lifetime_in_a_real_application_yml_is_refused_without_an_old_unit(@TempDir Path dir)
+            throws IOException {
+        // GIVEN - a number, which YAML reads as a number; this setting never took one
+        withApplicationYml(dir, withPrimarySetting("max-lifetime: 1800000"), env -> {
+            // WHEN / THEN
+            assertThatThrownBy(() -> new EkbatanCoreConfiguration().ekbatanShardingConfig(env))
+                    .rootCause()
+                    .hasMessage("maxLifetime must be an ISO-8601 duration such as PT30M; a bare number is refused");
+        });
+    }
+
     /** A one-shard {@code application.yml} whose primary config also holds {@code setting}. */
     private static String withPrimarySetting(String setting) {
         return """

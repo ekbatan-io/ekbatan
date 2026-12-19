@@ -15,9 +15,10 @@ import org.junit.jupiter.api.condition.DisabledInNativeImage;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * {@link ConnectionProvider#hikariConnectionProvider} hands the pool timeout to HikariCP every
- * time: the configured one, or Ekbatan's own 30 seconds - never HikariCP's default, which a
- * {@code hikaricp.configurationFile} system property can change from outside.
+ * {@link ConnectionProvider#hikariConnectionProvider} hands the pool timeout and the max lifetime
+ * to HikariCP every time: the configured ones, or the documented 30 seconds and 30 minutes - never
+ * HikariCP's defaults, which a {@code hikaricp.configurationFile} system property can change from
+ * outside.
  */
 class ConnectionProviderTest {
 
@@ -69,6 +70,41 @@ class ConnectionProviderTest {
             // THEN
             assertThat(((HikariDataSource) provider.getDataSource()).getConnectionTimeout())
                     .isEqualTo(1_500L);
+        }
+    }
+
+    // HikariCP reads its configuration file by reflection the native image does not register.
+    @DisabledInNativeImage
+    @Test
+    void a_pool_left_without_a_max_lifetime_keeps_30_minutes_whatever_hikaricp_is_told(@TempDir Path dir)
+            throws Exception {
+        // GIVEN - HikariCP's own default changed from outside, as its configuration file can
+        var file = Files.writeString(dir.resolve("hikari.properties"), "maxLifetime=600000\n");
+        System.setProperty("hikaricp.configurationFile", file.toString());
+        try (var provider =
+                ConnectionProvider.hikariConnectionProvider(neverConnecting().build())) {
+
+            // WHEN
+            var lifetime = ((HikariDataSource) provider.getDataSource()).getMaxLifetime();
+
+            // THEN
+            assertThat(lifetime).isEqualTo(1_800_000L);
+        } finally {
+            System.clearProperty("hikaricp.configurationFile");
+        }
+    }
+
+    @Test
+    void a_configured_max_lifetime_reaches_the_pool() {
+        // GIVEN
+        var config = neverConnecting().maxLifetime(300_000).build();
+
+        // WHEN
+        try (var provider = ConnectionProvider.hikariConnectionProvider(config)) {
+
+            // THEN
+            assertThat(((HikariDataSource) provider.getDataSource()).getMaxLifetime())
+                    .isEqualTo(300_000L);
         }
     }
 

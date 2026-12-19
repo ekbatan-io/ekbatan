@@ -120,9 +120,9 @@ class EkbatanQuarkusExtensionIntegrationTest {
     ShardingConfig shardingConfig;
 
     @Test
-    void the_pool_timeouts_from_the_configuration_file_are_read_as_iso_8601() {
-        // GIVEN - idle-timeout=PT5M, pool-timeout=PT5S and leak-detection-threshold=PT30S in this app's
-        // configuration file
+    void the_pool_durations_from_the_configuration_file_are_read_as_iso_8601() {
+        // GIVEN - idle-timeout=PT5M, pool-timeout=PT5S, max-lifetime=PT20M and
+        // leak-detection-threshold=PT30S in this app's configuration file
 
         // WHEN
         var primary = shardingConfig.groups.get(0).members.get(0).primaryConfig();
@@ -130,6 +130,7 @@ class EkbatanQuarkusExtensionIntegrationTest {
         // THEN - held as the milliseconds the pool takes
         assertThat(primary.idleTimeout).contains(300_000L);
         assertThat(primary.poolTimeout).isEqualTo(5_000L);
+        assertThat(primary.maxLifetime).isEqualTo(1_200_000L);
         assertThat(primary.leakDetectionThreshold).contains(30_000L);
     }
 }

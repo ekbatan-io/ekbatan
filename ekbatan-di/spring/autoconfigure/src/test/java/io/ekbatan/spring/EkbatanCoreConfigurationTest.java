@@ -572,6 +572,52 @@ class EkbatanCoreConfigurationTest {
             }
         }
 
+        @Test
+        void the_max_lifetime_reads_iso_8601_in_either_spelling_and_is_30_minutes_when_left_out() {
+            for (var key : java.util.List.of("maxLifetime", "max-lifetime")) {
+                contextRunner
+                        .withPropertyValues(MINIMAL)
+                        .withPropertyValues(PRIMARY + key + "=PT20M")
+                        .run(ctx -> {
+                            assertThat(ctx).hasNotFailed();
+                            assertThat(primaryOf(ctx).maxLifetime).as(key).isEqualTo(1_200_000L);
+                        });
+            }
+            contextRunner.withPropertyValues(MINIMAL).run(ctx -> {
+                assertThat(ctx).hasNotFailed();
+                assertThat(primaryOf(ctx).maxLifetime).isEqualTo(1_800_000L);
+            });
+        }
+
+        @Test
+        void a_bare_max_lifetime_fails_startup_without_an_old_unit() {
+            // it never took a bare number, so there is no old meaning to give
+            contextRunner
+                    .withPropertyValues(MINIMAL)
+                    .withPropertyValues(PRIMARY + "max-lifetime=1800000")
+                    .run(ctx -> {
+                        assertThat(ctx).hasFailed();
+                        assertThat(ctx.getStartupFailure())
+                                .rootCause()
+                                .hasMessage(
+                                        "maxLifetime must be an ISO-8601 duration such as PT30M; a bare number is refused");
+                    });
+        }
+
+        @Test
+        void a_max_lifetime_under_30_seconds_fails_startup_rather_than_turning_into_30_minutes() {
+            contextRunner
+                    .withPropertyValues(MINIMAL)
+                    .withPropertyValues(PRIMARY + "max-lifetime=PT10S")
+                    .run(ctx -> {
+                        assertThat(ctx).hasFailed();
+                        assertThat(ctx.getStartupFailure())
+                                .rootCause()
+                                .hasMessage("maxLifetime must be at least 30 seconds (PT30S); HikariCP replaces"
+                                        + " anything shorter with 30 minutes");
+                    });
+        }
+
         private static DataSourceConfig primaryOf(ApplicationContext ctx) {
             return ctx.getBean(ShardingConfig.class)
                     .groups

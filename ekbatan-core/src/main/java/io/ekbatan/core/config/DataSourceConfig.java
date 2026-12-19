@@ -73,6 +73,16 @@ public final class DataSourceConfig {
     public final long poolTimeout;
 
     /**
+     * Max lifetime in milliseconds: how old a pooled connection may get before the pool closes it,
+     * once it is not in use, and opens a new one. This is HikariCP's {@code maxLifetime}, which
+     * takes a random amount, up to a quarter, off each connection's lifetime. Left out, it is 30
+     * minutes, always handed to HikariCP rather than left to HikariCP's default. At least 30
+     * seconds, HikariCP's floor; zero is refused. Configuration writes it as an ISO-8601 duration
+     * ({@code PT30M}); a bare number is refused there.
+     */
+    public final long maxLifetime;
+
+    /**
      * Optional leak-detection threshold in milliseconds; logs a warning when a held connection
      * exceeds it. Configuration writes it as an ISO-8601 duration ({@code PT1M}, or {@code PT0S}
      * for off); a bare number is refused there.
@@ -114,6 +124,20 @@ public final class DataSourceConfig {
         Validate.isTrue(builder.poolTimeout > 0, "poolTimeout must be more than zero (left out, it is 30 seconds)");
         Validate.isTrue(builder.poolTimeout >= 250, "poolTimeout must be at least 250 ms (PT0.25S), HikariCP's floor");
         this.poolTimeout = builder.poolTimeout;
+        // Both refused here rather than left to HikariCP. Zero means a different thing in each pool
+        // library Ekbatan's ports use - no limit to HikariCP, a crash to Rust's bb8, a new connection
+        // on every use to Python's SQLAlchemy - so it means nothing here. And HikariCP's validate()
+        // quietly replaces anything under 30 seconds with its default of 30 minutes, so 10 seconds
+        // asked for would be 30 minutes got, with only a log line to say so.
+        Validate.isTrue(
+                builder.maxLifetime > 0,
+                "maxLifetime must be more than zero (left out, it is 30 minutes); for practically no limit,"
+                        + " write a long duration such as P30D");
+        Validate.isTrue(
+                builder.maxLifetime >= 30_000,
+                "maxLifetime must be at least 30 seconds (PT30S); HikariCP replaces anything shorter with"
+                        + " 30 minutes");
+        this.maxLifetime = builder.maxLifetime;
         // Zero is Hikari's own way of saying "off" and stays valid. Anything between 1 and 1999 is
         // not: Hikari logs "leakDetectionThreshold is less than 2000ms ... disabling it" and turns
         // the feature off, so the operator who asked for leak detection does not get it and only a
@@ -176,6 +200,9 @@ public final class DataSourceConfig {
         /** Ekbatan's own pool timeout, 30 seconds: what a configuration that leaves it out gets. */
         private static final long DEFAULT_POOL_TIMEOUT = 30_000;
 
+        /** HikariCP's max lifetime, 30 minutes: what a configuration that leaves it out gets. */
+        private static final long DEFAULT_MAX_LIFETIME = 1_800_000;
+
         private String jdbcUrl;
         private String username;
         private String password;
@@ -185,6 +212,7 @@ public final class DataSourceConfig {
         private Optional<Integer> minimumIdle = Optional.empty();
         private Optional<Long> idleTimeout = Optional.empty();
         private long poolTimeout = DEFAULT_POOL_TIMEOUT;
+        private long maxLifetime = DEFAULT_MAX_LIFETIME;
         private Optional<Long> leakDetectionThreshold = Optional.empty();
 
         private Builder() {}
@@ -377,6 +405,36 @@ public final class DataSourceConfig {
         private Builder connectionTimeout(Object connectionTimeout) {
             throw new IllegalArgumentException(
                     "connectionTimeout is HikariCP's name for this setting; write poolTimeout (pool-timeout) instead");
+        }
+
+        /**
+         * Sets how old a pooled connection may get before the pool closes it, once it is not in
+         * use, and opens a new one, in milliseconds - HikariCP's {@code maxLifetime}. Left unset, it
+         * is 30 minutes. HikariCP advises a few seconds shorter than any limit the database or the
+         * network puts on how long a connection may stay open.
+         *
+         * <p>It must be at least {@code 30000}: HikariCP quietly replaces anything shorter with 30
+         * minutes. {@code 0} is refused too; for practically no limit, pass a long time.
+         *
+         * @param maxLifetime the max lifetime in milliseconds; at least {@code 30000}.
+         * @return this builder, for chaining.
+         */
+        public Builder maxLifetime(long maxLifetime) {
+            this.maxLifetime = maxLifetime;
+            return this;
+        }
+
+        /**
+         * Configuration's way in for {@code maxLifetime}: an ISO-8601 duration such as {@code PT30M},
+         * held as the milliseconds {@link #maxLifetime(long)} takes; a blank value leaves the
+         * default. Refuses what {@link #poolTimeout(String)} refuses, a bare number among them
+         * without an old unit, since this setting never took one.
+         */
+        @JsonProperty
+        private Builder maxLifetime(String maxLifetime) {
+            this.maxLifetime = ConfigDurations.parseNewMillis("maxLifetime", "PT30M", maxLifetime)
+                    .orElse(DEFAULT_MAX_LIFETIME);
+            return this;
         }
 
         /**

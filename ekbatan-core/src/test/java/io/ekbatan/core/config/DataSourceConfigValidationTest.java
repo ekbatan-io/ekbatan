@@ -92,6 +92,42 @@ class DataSourceConfigValidationTest {
         assertThat(valid().build().poolTimeout).isEqualTo(30_000L);
     }
 
+    // ----- max lifetime: zero means a different thing in every pool library, and HikariCP quietly
+    // replaces anything under 30 seconds with 30 minutes -----
+
+    @ParameterizedTest
+    @ValueSource(longs = {0, -1, -1_800_000})
+    void should_reject_a_max_lifetime_that_is_not_more_than_zero(long maxLifetime) {
+        assertThatThrownBy(() -> valid().maxLifetime(maxLifetime).build())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("maxLifetime must be more than zero (left out, it is 30 minutes); for practically no"
+                        + " limit, write a long duration such as P30D");
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {1, 10_000, 29_999})
+    void should_reject_a_max_lifetime_below_hikaris_floor(long maxLifetime) {
+        // HikariCP's validate() would turn these into its 30 minutes, saying so only in a log line
+        assertThatThrownBy(() -> valid().maxLifetime(maxLifetime).build())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("maxLifetime must be at least 30 seconds (PT30S); HikariCP replaces anything shorter"
+                        + " with 30 minutes");
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {30_000, 600_000, 1_800_000, 2_592_000_000L})
+    void should_accept_a_max_lifetime_from_hikaris_floor_up(long maxLifetime) {
+        var config = valid().maxLifetime(maxLifetime).build();
+
+        assertThat(config.maxLifetime).isEqualTo(maxLifetime);
+    }
+
+    @Test
+    void a_max_lifetime_left_out_is_30_minutes() {
+        // set by Ekbatan, not left to HikariCP's default, which a configuration file can change
+        assertThat(valid().build().maxLifetime).isEqualTo(1_800_000L);
+    }
+
     // ----- leak detection: 0 is how you switch it off, and that has to keep working -----
 
     @Test
@@ -154,6 +190,7 @@ class DataSourceConfigValidationTest {
         assertThat(config.minimumIdle).isEmpty();
         assertThat(config.idleTimeout).isEmpty();
         assertThat(config.poolTimeout).isEqualTo(30_000L);
+        assertThat(config.maxLifetime).isEqualTo(1_800_000L);
         assertThat(config.leakDetectionThreshold).isEmpty();
     }
 }

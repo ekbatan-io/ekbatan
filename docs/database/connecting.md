@@ -13,6 +13,7 @@ Every entry of a shard member's `configs:` map - `primary-config`, `secondary-co
 | `data-source-properties` | no | Extra settings for the driver; see below. |
 | `maximum-pool-size`, `minimum-idle`, `idle-timeout`, `leak-detection-threshold` | no | Pool settings. The two timeouts are lengths of time: see [Durations](#durations). |
 | `pool-timeout` | no | How long a request waits for a free connection before it fails: 30 seconds when left out, at least `PT0.25S`. A length of time: see [Durations](#durations). It is HikariCP's `connectionTimeout`; that name is refused, with a pointer to this one. |
+| `max-lifetime` | no | How old a pooled connection may get before the pool replaces it: 30 minutes when left out, at least `PT30S`. A length of time: see [Durations](#durations) and [How long a connection lives](#how-long-a-connection-lives). It is HikariCP's `maxLifetime`. |
 
 With no `username`, and nothing else supplying one, the PostgreSQL, MySQL and MariaDB drivers all log in as the operating-system user. Ekbatan therefore logs a warning when a pool or a migration is built without a username.
 
@@ -71,9 +72,9 @@ dataSourceConfig()
 
 ## Durations
 
-Every length of time Ekbatan reads from configuration is an ISO-8601 duration, as Java's `Duration.parse` reads it: `PT30S` is 30 seconds, `PT10M` 10 minutes, `PT1H30M` an hour and a half, `P7D` 7 days, `PT0.5S` half a second. Here that means `idle-timeout`, `pool-timeout` and `leak-detection-threshold`; it is the same for every duration under `ekbatan.jobs` ([Distributed jobs](../jobs/distributed-jobs.md)) and `ekbatan.local-event-handler` ([Local event handler](../events/local-event-handler.md)).
+Every length of time Ekbatan reads from configuration is an ISO-8601 duration, as Java's `Duration.parse` reads it: `PT30S` is 30 seconds, `PT10M` 10 minutes, `PT1H30M` an hour and a half, `P7D` 7 days, `PT0.5S` half a second. Here that means `idle-timeout`, `pool-timeout`, `max-lifetime` and `leak-detection-threshold`; it is the same for every duration under `ekbatan.jobs` ([Distributed jobs](../jobs/distributed-jobs.md)) and `ekbatan.local-event-handler` ([Local event handler](../events/local-event-handler.md)).
 
-- **A bare number is refused**, never read in some unit. `idle-timeout: 600000` stops the application at startup with `idleTimeout must be an ISO-8601 duration such as PT10M; a bare number is refused (it used to mean milliseconds: 600000 is PT10M)`. `pool-timeout: 30000` gets the same message without the part in brackets: it never took a number.
+- **A bare number is refused**, never read in some unit. `idle-timeout: 600000` stops the application at startup with `idleTimeout must be an ISO-8601 duration such as PT10M; a bare number is refused (it used to mean milliseconds: 600000 is PT10M)`. `pool-timeout: 30000` and `max-lifetime: 1800000` get the same message without the part in brackets: neither ever took a number.
 - **Shorthand is refused too.** `10s`, `5m` and `1h` are not ISO-8601: `idleTimeout must be an ISO-8601 duration such as PT10M, but was '5m'`.
 - **A blank value leaves the setting unset**, as when it is left out - which is what an unset `${VARIABLE:}` placeholder gives.
 - **The pool counts whole milliseconds**, so a value finer than that (`PT0.0005S`) is refused rather than rounded.
@@ -91,6 +92,24 @@ lock-config:
 ```
 
 **Upgrading from 1.2.0 or earlier:** `idle-timeout` and `leak-detection-threshold` used to be milliseconds. `600000` is now `PT10M`, `60000` is `PT1M`, `30000` is `PT30S` and `0` is `PT0S`. The jobs and local-event-handler durations always appeared here in ISO-8601, but a bare number there used to be read quietly as seconds: `10` was `PT10S`.
+
+## How long a connection lives
+
+`max-lifetime` is how old a pooled connection may get. Once a connection is older and nobody is using it, the pool closes it and opens a new one; a connection in use is closed when it is given back. Left out, it is 30 minutes. It is HikariCP's `maxLifetime`.
+
+Set it a few seconds shorter than any limit the database or the network puts on how long a connection may stay open, as HikariCP advises. Then the pool replaces each connection between uses, before anything cuts it under a query.
+
+```yaml
+primary-config:
+  jdbc-url: jdbc:postgresql://orders-db.internal:5432/orders
+  username: orders_app
+  max-lifetime: PT14M50S   # the proxy in front of the database cuts connections at 15 minutes
+```
+
+- **HikariCP takes a random amount, up to a quarter, off each connection's lifetime**, so the connections do not all close at once. With the default, a connection lives between 22.5 and 30 minutes.
+- **At least 30 seconds.** HikariCP replaces anything shorter with 30 minutes, so `max-lifetime: PT10S` stops the application at startup with `maxLifetime must be at least 30 seconds (PT30S); HikariCP replaces anything shorter with 30 minutes`.
+- **Zero is refused.** HikariCP would read it as no limit at all, the opposite of what it says. For practically no limit, write a long duration such as `P30D`.
+- **An `idle-timeout` as long as the lifetime does nothing.** HikariCP turns it off, since the lifetime closes those connections first.
 
 ## A limit on connecting
 
